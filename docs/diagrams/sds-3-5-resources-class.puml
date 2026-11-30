@@ -1,0 +1,199 @@
+@startuml sds-3-5-resources-class
+!pragma layout elk
+' SDS 3.5.1 Resources 類別圖（範例）
+' 來源：docs/SAD/05_庫存與時段_Resources.md、docs/SAD/10_共用資料架構.md 圖 4／圖 5、docs/SAD/00 Module 分工
+' 回答的問題：誰可以呼叫 Resources、Resources 內部怎麼分工、不變式由哪個類別保證
+
+title 圖 3.5-A Resources 類別圖：三種呼叫者、各自的介面
+
+skinparam classAttributeIconSize 0
+skinparam monochrome true
+skinparam shadowing false
+hide empty members
+
+' ===== 呼叫者（其他模組） =====
+package "呼叫者" {
+  class ResourceController <<HTTP>>
+  class Orders <<module>>
+  class Worker <<worker>>
+}
+
+' ===== Resources 模組 =====
+package "Resources" {
+
+  interface ResourceAdministration <<interface>> {
+    + savePickupSlot(actor, cmd: SaveSlotCommand): SlotView
+    + deletePickupSlot(actor, slotId, expectedVersion): void
+    + listBookableSlots(merchantId, date, requestedUnits): BookableSlot[]
+    + adjustInventory(actor, cmd: AdjustInventoryCommand): InventoryView
+  }
+
+  interface OrderResourcePort <<interface>> {
+    + checkAvailability(tx, items, businessDate): AvailabilityResult
+    + reserveOrderResources(tx, items, slot, businessDate): ReservationRecords
+    + consumeOrderResources(tx, reservations): void
+    + applyCancellationResources(tx, order, beforeState, reservations): ReleaseResult
+  }
+
+  interface DailyInventoryInitializer <<interface>> {
+    + ensureDailyInventory(tx, productId, businessDate): Inventory
+  }
+
+  class ResourcesService <<internal>>
+
+  class InventoryLedger <<internal>> {
+    ~ reserve(tx, productId, businessDate, quantity): InventoryReservation
+    ~ consume(tx, reservation): void
+    ~ release(tx, reservation): void
+    ~ adjust(tx, productId, available, dailyDefault, expectedVersion): Inventory
+  }
+
+  class SlotCapacityLedger <<internal>> {
+    ~ occupy(tx, slotId, units): SlotReservation
+    ~ release(tx, reservation): void
+    ~ changeCapacity(tx, slotId, capacity, expectedVersion): PickupSlot
+  }
+
+  class SlotRules <<internal>> {
+    ~ validateSchedule(slot, businessSections): void
+    ~ isBookable(slot, requestedUnits, now): BookableResult
+  }
+
+  class Inventory <<entity>> {
+    - productId: UUID
+    - businessDate: Date
+    - availableQuantity: Integer
+    - reservedQuantity: Integer
+    - consumedQuantity: Integer
+    - version: Integer
+  }
+
+  class InventorySetting <<entity>> {
+    - productId: UUID
+    - dailyDefaultQuantity: Integer
+    - effectiveFrom: Date
+  }
+
+  class PickupSlot <<entity>> {
+    - id: UUID
+    - merchantId: UUID
+    - startAt: Timestamp
+    - endAt: Timestamp
+    - capacity: Integer
+    - occupiedUnits: Integer
+    - firstUsedAt: Timestamp
+    - version: Integer
+    + bookingDeadline(): Timestamp
+  }
+
+  class InventoryReservation <<entity>> {
+    - productId: UUID
+    - businessDate: Date
+    - quantity: Integer
+    - state: ReservationState
+  }
+
+  class SlotReservation <<entity>> {
+    - slotId: UUID
+    - units: Integer
+    - state: SlotReservationState
+  }
+
+  enum ReservationState {
+    RESERVED
+    CONSUMED
+    RELEASED
+  }
+
+  enum SlotReservationState {
+    OCCUPIED
+    RELEASED
+  }
+
+  enum ResourceError {
+    INSUFFICIENT_STOCK
+    SLOT_FULL
+    VERSION_CONFLICT
+    RESOURCE_INTEGRITY_ERROR
+  }
+}
+
+' ===== 外部依賴（由其他套件提供的抽象） =====
+package "共用基礎設施" {
+  interface TransactionContext <<interface>>
+  interface Clock <<interface>> {
+    + now(): Timestamp
+  }
+}
+
+package "Merchant" {
+  interface BusinessScheduleReader <<interface>> {
+    + getBusinessSections(merchantId, date): BusinessSection[]
+  }
+}
+
+' ===== 呼叫關係：每種呼叫者只看到自己需要的介面 =====
+ResourceController ..> ResourceAdministration : 商家設定時段與庫存
+Orders ..> OrderResourcePort : 建單、接單、取消（同一交易）
+Worker ..> DailyInventoryInitializer : 每日初始化
+
+' ===== 實作與內部分工 =====
+ResourcesService ..|> ResourceAdministration
+ResourcesService ..|> OrderResourcePort
+ResourcesService ..|> DailyInventoryInitializer
+ResourcesService --> InventoryLedger
+ResourcesService --> SlotCapacityLedger
+ResourcesService --> SlotRules
+
+InventoryLedger ..> Inventory
+InventoryLedger ..> InventorySetting
+InventoryLedger ..> InventoryReservation
+SlotCapacityLedger ..> PickupSlot
+SlotCapacityLedger ..> SlotReservation
+InventoryReservation --> ReservationState
+SlotReservation --> SlotReservationState
+
+InventoryLedger ..> TransactionContext
+SlotCapacityLedger ..> TransactionContext
+SlotRules ..> Clock
+SlotRules ..> BusinessScheduleReader
+
+' ===== 說明與不變式 =====
+note top of ResourcesService
+  實作三個介面，只負責協調；
+  庫存、容量、時段規則分別交給下方三個類別。
+end note
+
+note bottom of Inventory
+  不變式（FR-009）
+  availableQuantity >= 0
+  釋回只回到 businessDate 當天
+end note
+
+note bottom of PickupSlot
+  不變式（FR-006）
+  occupiedUnits <= capacity
+  bookingDeadline() = startAt - 10 分鐘
+  firstUsedAt 有值即不可刪除
+end note
+
+note right of ReservationState
+  每份保留只轉移一次（FR-018）：
+  RESERVED -> CONSUMED（接單）
+  RESERVED -> RELEASED（接單前取消）
+end note
+
+note right of OrderResourcePort
+  只供 Orders 在其交易內呼叫；
+  Resources 使用傳入的 tx，不自行提交。
+  consumeOrderResources 對應 SAD 00 的 consume，
+  SAD 05 函式契約表尚未列出（待補）。
+end note
+
+note bottom of BusinessScheduleReader
+  時段須落在營業區段內（FR-005、FR-006）。
+  SAD 圖 3 尚未畫出 Resources -> Merchant
+  的依賴（待確認）。
+end note
+
+@enduml
