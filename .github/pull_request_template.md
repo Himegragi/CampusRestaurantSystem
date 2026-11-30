@@ -25,6 +25,7 @@ PR 說明是寫給審查者看的：讓他不用逐行看 diff，就知道為什
 
 <!-- 跑過哪些檢查、AI 審查紀錄放在哪裡（review/runs/…/merged.md）。AI 對話全文不要貼在這裡，附連結即可。 -->
 
+- [ ] `python scripts/check_sds.py`：沒有錯誤
 - [ ] `python scripts/sds_status.py`：追蹤表與實際狀況沒有不符
 - [ ] 已更新 docs/SDS_工作追蹤.md 的狀態
 

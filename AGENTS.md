@@ -18,6 +18,7 @@
 - 依 [docs/SDS_撰寫流程.md](docs/SDS_撰寫流程.md) 撰寫：只根據來源起草，來源沒寫的標 `【待確認】`。
 - 圖依 [docs/diagrams/README.md](docs/diagrams/README.md) 繪製。
 - 審查 SDS 時，依 [REVIEW.md](REVIEW.md) 的標準與回報格式；審查 prompt 用 `scripts/build_review_prompt.py` 產生。
+- 修改 SDS 後、commit 前，執行 `python scripts/check_sds.py`，有錯誤要先修正。
 
 ## 工作追蹤
 

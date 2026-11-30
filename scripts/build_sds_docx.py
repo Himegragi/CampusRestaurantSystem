@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""把 SDS 的 Markdown 檔合併並轉成 Word（build/SDS.docx），圖由 .puml／.mmd 原始檔產生。
+
+用法：
+  python scripts/build_sds_docx.py                  # 產生圖片並輸出 build/SDS.docx
+  python scripts/build_sds_docx.py --dry-run        # 只組合 Markdown、列出要產生的圖並檢查工具，不呼叫外部工具
+  python scripts/build_sds_docx.py --diagrams-only  # 只把 docs/diagrams/ 的所有圖產生成 PNG（檢查每張圖能否產生）
+
+需要的工具：
+  pandoc            https://pandoc.org/installing.html
+  Java + PlantUML   V1.2024.6 以上；用 --plantuml-jar 或環境變數 PLANTUML_JAR 指定 jar 的位置
+  Node.js           Mermaid 圖以 npx 執行 mermaid-cli（第一次會下載）
+
+本文用 ![圖名](../diagrams/x.puml) 引用圖的原始檔；轉檔時換成產生的 PNG。
+HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行不會出現在 Word 中；文件之間的連結只保留文字。
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+SDS_INDEX = DOCS / "SDS.md"
+DIAGRAMS = DOCS / "diagrams"
+BUILD = ROOT / "build"
+BUILD_DIAGRAMS = BUILD / "diagrams"
+MERMAID_CLI = "@mermaid-js/mermaid-cli@11.4.0"
+PLACEHOLDERS = ("【待填】", "【待確認】", "【待鎖定】")
+PAGE_BREAK = '```{=openxml}\n<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n```'
+PANDOC_FORMAT = "markdown-tex_math_dollars-subscript-superscript"
+
+COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+META_BLOCK_RE = re.compile(r"^```yaml\n元件:.*?^```\n?", re.S | re.M)
+IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+\.(?:puml|mmd))\)")
+LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)")
+
+
+def fail(message: str) -> None:
+    print(f"錯誤：{message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def rel(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def chapter_files() -> list[Path]:
+    """依 SDS 索引〈章節與分工〉表格的順序。"""
+    text = SDS_INDEX.read_text(encoding="utf-8")
+    section = text.split("## 章節與分工", 1)[-1].split("\n## ", 1)[0]
+    files = [DOCS / target for target in re.findall(r"^\|\s*\[[^\]]+\]\((\./SDS/[^)]+\.md)\)", section, re.M)]
+    if not files:
+        fail("在 docs/SDS.md〈章節與分工〉找不到章節檔案")
+    for path in files:
+        if not path.exists():
+            fail(f"找不到 {rel(path)}")
+    return files
+
+
+def png_for(source: Path) -> Path:
+    return BUILD_DIAGRAMS / f"{source.stem}.png"
+
+
+def preprocess(path: Path, diagrams: dict[Path, Path]) -> str:
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    text = COMMENT_RE.sub("", text)
+    text = META_BLOCK_RE.sub("", text)
+    text = "\n".join(line for line in text.split("\n") if not line.startswith("> SDS 草稿"))
+
+    def image(match: re.Match[str]) -> str:
+        source = (path.parent / match.group(2)).resolve()
+        if not source.exists():
+            fail(f"{rel(path)} 引用的圖 {match.group(2)} 不存在")
+        diagrams[source] = png_for(source)
+        return f"![{match.group(1)}](diagrams/{png_for(source).name})"
+
+    text = IMAGE_RE.sub(image, text)
+    text = LINK_RE.sub(lambda m: m.group(0) if re.match(r"^[a-z]+:", m.group(2)) else m.group(1), text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def tool_status(jar: str | None) -> dict[str, str | None]:
+    return {
+        "pandoc": shutil.which("pandoc"),
+        "java": shutil.which("java"),
+        "plantuml.jar": jar if jar and Path(jar).exists() else None,
+        "npx": shutil.which("npx"),
+    }
+
+
+def require(tools: dict[str, str | None], names: list[str]) -> None:
+    hints = {
+        "pandoc": "安裝 pandoc：winget install JohnMacFarlane.Pandoc",
+        "java": "安裝 Java（JDK 或 JRE）",
+        "plantuml.jar": "下載 PlantUML V1.2024.6 以上，用 --plantuml-jar 或環境變數 PLANTUML_JAR 指定位置",
+        "npx": "安裝 Node.js",
+    }
+    missing = [n for n in names if not tools[n]]
+    if missing:
+        fail("缺少工具：\n" + "\n".join(f"  - {n}：{hints[n]}" for n in missing))
+
+
+def render(source: Path, target: Path, tools: dict[str, str | None]) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.suffix == ".puml":
+        require(tools, ["java", "plantuml.jar"])
+        with source.open("rb") as stdin, target.open("wb") as stdout:
+            result = subprocess.run(
+                [tools["java"], "-Djava.awt.headless=true", "-jar", tools["plantuml.jar"], "-tpng", "-charset", "UTF-8", "-pipe"],
+                stdin=stdin, stdout=stdout, stderr=subprocess.PIPE,
+            )
+    else:
+        require(tools, ["npx"])
+        result = subprocess.run(
+            [tools["npx"], "-y", "-p", MERMAID_CLI, "mmdc", "-i", str(source), "-o", str(target), "-b", "white"],
+            stderr=subprocess.PIPE,
+        )
+    if result.returncode != 0:
+        target.unlink(missing_ok=True)
+        fail(f"{rel(source)} 產生圖片失敗：\n{result.stderr.decode('utf-8', 'replace').strip()}")
+    print(f"- 產生 {rel(target)}")
+
+
+def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="把 SDS 轉成 Word")
+    parser.add_argument("--out", type=Path, default=BUILD / "SDS.docx", help="輸出的 Word 檔（預設 build/SDS.docx）")
+    parser.add_argument("--plantuml-jar", default=os.environ.get("PLANTUML_JAR"), help="plantuml.jar 的位置")
+    parser.add_argument("--reference-doc", type=Path, help="Word 樣式範本（pandoc --reference-doc）")
+    parser.add_argument("--dry-run", action="store_true", help="只組合 Markdown 並檢查工具，不呼叫外部工具")
+    parser.add_argument("--diagrams-only", action="store_true", help="只產生 docs/diagrams/ 的所有圖")
+    args = parser.parse_args()
+    tools = tool_status(args.plantuml_jar)
+
+    if args.diagrams_only:
+        sources = sorted(p for p in DIAGRAMS.glob("*") if p.suffix in (".puml", ".mmd"))
+        for source in sources:
+            render(source, png_for(source), tools)
+        print(f"\n共產生 {len(sources)} 張圖，在 {rel(BUILD_DIAGRAMS)}/")
+        return
+
+    diagrams: dict[Path, Path] = {}
+    parts = [preprocess(path, diagrams) for path in chapter_files()]
+    combined = f"\n\n{PAGE_BREAK}\n\n".join(parts) + "\n"
+    BUILD.mkdir(exist_ok=True)
+    markdown = BUILD / "SDS.md"
+    markdown.write_text(combined, encoding="utf-8", newline="\n")
+    remaining = sum(combined.count(mark) for mark in PLACEHOLDERS)
+
+    print(f"已組合 {rel(markdown)}（{len(parts)} 個檔案）")
+    print(f"引用的圖：{len(diagrams)} 張" + "".join(f"\n  - {rel(s)}" for s in diagrams))
+    if remaining:
+        print(f"注意：還有 {remaining} 處待填／待確認／待鎖定，會原樣出現在 Word 中")
+
+    if args.dry_run:
+        print("\n工具檢查：")
+        for name, location in tools.items():
+            print(f"  - {name}：{location or '找不到'}")
+        return
+
+    require(tools, ["pandoc"])
+    for source, target in diagrams.items():
+        render(source, target, tools)
+    out = args.out if args.out.is_absolute() else ROOT / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        tools["pandoc"], str(markdown), "-f", PANDOC_FORMAT, "-o", str(out),
+        "--resource-path", str(BUILD), "--toc", "-M", "toc-title=目錄",
+    ]
+    if args.reference_doc:
+        command += ["--reference-doc", str(args.reference_doc)]
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        fail(f"pandoc 轉檔失敗：\n{result.stderr.strip()}")
+    print(f"\n已輸出 {rel(out)}")
+
+
+if __name__ == "__main__":
+    main()

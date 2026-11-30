@@ -32,7 +32,8 @@
 - **撰寫提示**：每節開頭的 `<!-- -->` 註解列出「要寫什麼」和「來源」。轉成 Word 時註解不會出現，寫完可以保留。
 - **N/A**：範本章節不適用時寫「N/A：理由」，不能留空。
 - **用語**：依 [領域詞彙](../CONTEXT.md)；設計決策引用 SAD 時寫「SAD D-07」，SDS 自己的決策用 DD-、HO- 編號。
-- **圖**：每張圖都是 `docs/diagrams/` 底下的獨立 `.mmd` 或 `.puml` 檔，本文放產生的圖片。沿用 SAD 的 Mermaid 時要先抽成檔案。
+- **圖**：每張圖都是 `docs/diagrams/` 底下的獨立 `.mmd` 或 `.puml` 檔。本文用 `![圖名](../diagrams/x.puml)` 引用原始檔，轉成 Word 時換成圖片（見[繪圖規範](./diagrams/README.md#在-sds-中引用圖)）。
+- **檢查與轉檔**：`python scripts/check_sds.py` 做機械檢查；`python scripts/build_sds_docx.py` 輸出 `build/SDS.docx`。
 
 ## 圖檔規劃
 

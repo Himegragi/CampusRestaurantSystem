@@ -18,6 +18,18 @@
 | [術語一致性檢查](docs/術語一致性檢查.md) | PRD、SRS、SAD 之間的術語問題與處理狀態 |
 | [領域詞彙](CONTEXT.md) | 已確認的領域用語及應避免的說法 |
 
+## 腳本
+
+都以 Python 3 執行，只用標準函式庫。
+
+| 腳本 | 用途 |
+| --- | --- |
+| `scripts/check_sds.py` | SDS 機械檢查：需求對應、章節、設計決策、術語、圖、連結、待填標記；`--final` 為定版模式 |
+| `scripts/sds_status.py` | 依 repo 內容檢查實際進度，與 [SDS 工作追蹤](docs/SDS_工作追蹤.md) 對照 |
+| `scripts/build_review_prompt.py` | 產生 SDS 審查 prompt，供 Claude、Codex、Antigravity 共用（見 [REVIEW.md](REVIEW.md)） |
+| `scripts/extract_sad_diagrams.py` | 把 SAD 的 Mermaid 圖抽成 `docs/diagrams/` 底下的 `.mmd` |
+| `scripts/build_sds_docx.py` | 產生圖片並把 SDS 轉成 `build/SDS.docx`（需要 pandoc、Java＋PlantUML、Node.js） |
+
 ## AI 使用紀錄
 
 見 [AI_usage_record](AI_usage_record/README.md)。

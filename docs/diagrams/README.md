@@ -79,19 +79,35 @@
 - 循序圖不需要設定，PlantUML 本來就不用 Graphviz 排版循序圖。
 - ELK 對註解（`note`）、連線標籤、`-up->` 這類方向提示的處理，官方文件沒有說明。產生圖片後若位置不對，先刪掉方向提示或縮短標籤；仍然不行再改用 smetana。
 
-## 產生圖片
+## 在 SDS 中引用圖
 
-在本機產生 PNG（SVG 貼進 Word 時常會變形），放進 Word 時寬度不超過版面寬度。
+本文直接引用原始檔，轉成 Word 時才換成 PNG：
 
-```bash
-# PlantUML（需要 Java 與 V1.2024.6 以上的 plantuml.jar；版面引擎寫在各檔案的 !pragma 中）
-java -jar plantuml.jar -charset UTF-8 -tpng docs/diagrams/*.puml
-
-# Mermaid（需要 Node.js）
-npx -p @mermaid-js/mermaid-cli mmdc -i docs/diagrams/orders-state.mmd -o orders-state.png
+```markdown
+![圖 3.5-A Resources 類別圖](../diagrams/sds-3-5-resources-class.puml)
 ```
 
-產生的圖片不必 commit；Git 裡以原始檔為準。
+GitHub 上這行會顯示成無法載入的圖片，這是正常的；要看圖請開原始檔或產生圖片。`scripts/check_sds.py` 會檢查引用的檔案是否存在。
+
+## 從 SAD 抽出 Mermaid 圖
+
+```bash
+python scripts/extract_sad_diagrams.py          # 依 SDS 索引〈圖檔規劃〉建立還不存在的 .mmd
+python scripts/extract_sad_diagrams.py --force  # 覆寫已存在的檔案（會蓋掉手動修改）
+```
+
+抽出的流程圖會自動加上直橫線設定，檔案開頭註明來源。抽出後若修改了圖，SAD 原文要不要同步由負責人決定。
+
+## 產生圖片
+
+在本機產生 PNG（SVG 貼進 Word 時常會變形）。需要 Java、V1.2024.6 以上的 `plantuml.jar`（用環境變數 `PLANTUML_JAR` 或 `--plantuml-jar` 指定位置）與 Node.js。
+
+```bash
+python scripts/build_sds_docx.py --diagrams-only   # 產生 docs/diagrams/ 所有的圖到 build/diagrams/
+python scripts/build_sds_docx.py                   # 產生本文引用的圖，並輸出 build/SDS.docx
+```
+
+產生的圖片與 Word 檔放在 `build/`，不 commit；Git 裡以原始檔為準。
 
 ## commit 前檢查
 
