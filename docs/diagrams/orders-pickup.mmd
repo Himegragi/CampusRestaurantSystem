@@ -1,0 +1,19 @@
+%%{init: {"flowchart": {"curve": "step"}}}%%
+%% 交付核碼與未取
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 17〉；由 scripts/extract_sad_diagrams.py 抽出
+flowchart TD
+  A["新狀態操作已通過身分、版本與可取餐檢查"] --> ACT{"本次動作？"}
+  ACT -->|完成交付| DAY{"仍在取餐碼所屬營業日？"}
+  DAY -->|否| EXPIRED["PICKUP_CODE_EXPIRED"]
+  DAY -->|是| LOCK{"仍在五分鐘鎖定期間？"}
+  LOCK -->|是| LOCKED["PICKUP_VERIFICATION_LOCKED<br/>正確碼亦拒絕"]
+  LOCK -->|否| CODE{"鎖定已屆期先清計數<br/>與指定訂單取餐碼相符？"}
+  CODE -->|否| BAD["增加錯碼次數，達五次設鎖定<br/>保存失敗結果與必要操作紀錄"]
+  CODE -->|是| HAND{"handedOver 為 true？"}
+  HAND -->|否| NO["HANDOVER_REQUIRED"]
+  HAND -->|是| DONE["同交易提交 COMPLETED 與事件"]
+  ACT -->|標記未取| UNDELIVERED{"商家確認尚未交付？"}
+  UNDELIVERED -->|否| REFUSE["拒絕未取，不改狀態"]
+  UNDELIVERED -->|是| TIME{"serverNow 嚴格晚於時段結束快照？"}
+  TIME -->|否| EARLY["PICKUP_WINDOW_NOT_ENDED"]
+  TIME -->|是| LOST["提交 UNCOLLECTED 與事件<br/>保留 readyAt，記錄 uncollectedAt"]

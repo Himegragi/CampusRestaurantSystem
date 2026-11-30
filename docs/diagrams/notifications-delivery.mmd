@@ -1,0 +1,24 @@
+%% 通知投遞
+%% 來源：docs/SAD/07_通知與工作台_Notifications.md〈圖 9〉；由 scripts/extract_sad_diagrams.py 抽出
+sequenceDiagram
+  autonumber
+  participant Worker as Worker
+  participant DB as PostgreSQL
+  participant UI as 訂單與通知畫面
+  participant API as 查詢 API
+  Worker->>DB: 領取已提交 Outbox，設定領取時限
+  DB-->>Worker: eventId 與必要資料
+  Worker->>DB: BEGIN，按共用順序鎖帳號及訂單
+  Worker->>DB: 重驗未刪除，核對領取時限與領取憑證
+  Worker->>DB: 依 eventId 與 recipientId 去重建立通知
+  Worker->>DB: 標記工作完成並 COMMIT
+  alt 寫入成功
+    DB-->>Worker: 提交成功
+  else 當機或結果未知
+    Note over Worker,DB: 領取時限恢復後重送同事件，不重建訂單
+  end
+  UI->>API: 查詢目前訂單狀態與通知
+  API->>API: 檢查目前帳號與資料範圍
+  API->>DB: 在授權範圍內查詢
+  DB-->>API: 目前資料
+  API-->>UI: 允許顯示的狀態與通知

@@ -1,0 +1,30 @@
+%% 送單識別與重播
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 7〉；由 scripts/extract_sad_diagrams.py 抽出
+sequenceDiagram
+  autonumber
+  actor Student as 學生
+  participant UI as 送單畫面
+  participant Orders as Orders
+  participant Store as Submission 儲存
+  Student->>UI: 確認報價、明細與取餐時段
+  UI->>Orders: createOrder(actor, key, payload)
+  Orders->>Orders: 驗證身分與輸入，計算 payloadHash
+  Orders->>Store: claim(actor, key, payloadHash)
+  alt 已有結果超過二十四小時
+    Store-->>Orders: expired
+    Orders-->>UI: 410 SUBMISSION_EXPIRED，至訂單頁查看
+  else 同 key 不同內容
+    Store-->>Orders: payloadMismatch
+    Orders-->>UI: 409 IDEMPOTENCY_KEY_REUSED
+  else 已有成功結果
+    Store-->>Orders: 原 orderId
+    Orders-->>UI: 回原訂單識別，再查目前狀態
+  else 已有已知業務失敗
+    Store-->>Orders: 原業務錯誤
+    Orders-->>UI: 回原失敗結果
+  else 其他有效嘗試處理中
+    Orders-->>UI: 202 PROCESSING，沿原 key 查詢
+  else 本次取得處理權
+    Store-->>Orders: claimToken
+    Orders->>Orders: 執行建立訂單交易，見下一張圖
+  end

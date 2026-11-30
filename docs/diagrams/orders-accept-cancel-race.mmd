@@ -1,0 +1,30 @@
+%% 接單與學生取消的競爭
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 16〉；由 scripts/extract_sad_diagrams.py 抽出
+sequenceDiagram
+autonumber
+actor Student as 學生
+actor Merchant as 商家
+participant Service as 訂單服務
+participant DB as 訂單與資源資料
+par 同時操作版本 1 的待商家確認訂單
+  Student->>Service: cancelStudentOrder(orderId, expectedVersion=1)
+and
+  Merchant->>Service: acceptOrder(orderId, expectedVersion=1)
+end
+alt 取消先合法提交
+  Service->>DB: applyOrderCommand(STUDENT_CANCEL)
+  Service->>DB: applyCancellationResources()
+  Service->>DB: 提交 CANCELLED 資源釋回與版本 2
+  Service-->>Student: 取消成功
+  Service->>DB: applyOrderCommand(ACCEPT) 檢查版本與狀態
+  DB-->>Service: 目前 CANCELLED 版本 2
+  Service-->>Merchant: VERSION_CONFLICT 或非法狀態
+else 接單先合法提交
+  Service->>DB: applyOrderCommand(ACCEPT)
+  Service->>DB: convertInventoryReservationsToConsumedWithoutSecondDeduction()
+  Service->>DB: 提交 PREPARING 與版本 2
+  Service-->>Merchant: 接單成功
+  Service->>DB: applyOrderCommand(STUDENT_CANCEL) 檢查版本與狀態
+  DB-->>Service: 目前 PREPARING 版本 2
+  Service-->>Student: VERSION_CONFLICT 或不允許取消
+end

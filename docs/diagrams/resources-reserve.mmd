@@ -1,0 +1,13 @@
+%%{init: {"flowchart": {"curve": "step"}}}%%
+%% 庫存與容量的一次保留
+%% 來源：docs/SAD/05_庫存與時段_Resources.md〈圖 13〉；由 scripts/extract_sad_diagrams.py 抽出
+flowchart TD
+  A["開始保留本次訂單的資源"] --> SUM["按商品加總需求份數<br/>再計算整張訂單的總份數"]
+  SUM --> DAY["取得訂單成立當日的庫存<br/>尚未初始化時先建立當日庫存列"]
+  DAY --> STOCK["逐項檢查並暫時保留庫存<br/>可用量減少，已保留量增加"]
+  STOCK --> SOK{"所有商品庫存都保留成功？"}
+  SOK -->|否| FAIL["庫存不足，撤銷本次全部保留<br/>回覆 INSUFFICIENT_STOCK"]
+  SOK -->|是| SLOT["檢查並暫時占用取餐時段容量<br/>已占用份數增加訂單總份數"]
+  SLOT --> COK{"時段容量占用成功？"}
+  COK -->|否| FULL["容量不足，撤銷本次庫存與容量變動<br/>回覆 SLOT_FULL"]
+  COK -->|是| RESULT["回傳庫存與容量保留紀錄<br/>交給 Orders 與訂單、快照一起提交"]

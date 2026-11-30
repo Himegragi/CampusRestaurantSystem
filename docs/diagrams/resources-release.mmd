@@ -1,0 +1,16 @@
+%%{init: {"flowchart": {"curve": "step"}}}%%
+%% 依原狀態處理資源
+%% 來源：docs/SAD/05_庫存與時段_Resources.md〈圖 15〉；由 scripts/extract_sad_diagrams.py 抽出
+flowchart TD
+  A["合法訂單操作已通過檢查<br/>先記住操作前的狀態與原保留"] --> ACTION{"這次執行什麼操作？"}
+  ACTION -->|接單| USE["已保留量轉為已耗用量<br/>不再扣可用量，時段占用不變"]
+  ACTION -->|任何合法取消| BEFORE{"取消前是否仍為待商家確認？"}
+  BEFORE -->|是| RELEASE["接單前取消<br/>庫存加回原營業日，時段容量釋回一次"]
+  BEFORE -->|否| POST["接單後取消<br/>不補回庫存，只釋回原時段容量一次"]
+  ACTION -->|備妥| READY["庫存與時段占用都不變"]
+  ACTION -->|完成或未取| KEEP["不補回庫存<br/>時段容量維持占用，不釋回"]
+  USE --> DONE["交給 Orders 將資源變動<br/>與訂單狀態一起提交"]
+  RELEASE --> DONE
+  POST --> DONE
+  READY --> DONE
+  KEEP --> DONE

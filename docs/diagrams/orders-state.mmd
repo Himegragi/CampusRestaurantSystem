@@ -1,0 +1,20 @@
+%% 訂單狀態圖
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 6〉；由 scripts/extract_sad_diagrams.py 抽出
+stateDiagram-v2
+  state "待商家確認" as PENDING_ACCEPTANCE
+  state "製作中" as PREPARING
+  state "可取餐" as READY_FOR_PICKUP
+  state "已取消" as CANCELLED
+  state "已完成" as COMPLETED
+  state "未取" as UNCOLLECTED
+  [*] --> PENDING_ACCEPTANCE : createOrder()
+  PENDING_ACCEPTANCE --> PREPARING : 取餐時段結束前接單
+  PENDING_ACCEPTANCE --> CANCELLED : 學生取消、拒單或系統取消
+  PREPARING --> READY_FOR_PICKUP : 當日備妥
+  PREPARING --> CANCELLED : 商家或系統取消
+  READY_FOR_PICKUP --> CANCELLED : 商家或系統取消
+  READY_FOR_PICKUP --> COMPLETED : 當日核碼且已交付
+  READY_FOR_PICKUP --> UNCOLLECTED : 逾時且未交付
+  CANCELLED --> [*]
+  COMPLETED --> [*]
+  UNCOLLECTED --> [*]
