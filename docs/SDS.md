@@ -2,7 +2,7 @@
 
 > SDS 草稿｜章節骨架 2026-11-27｜需求基線 [SRS v0.6](./SRS.md)｜架構基線 [SAD v0.6](./SAD.md)
 
-本文件依課程提供的 SDS 範本撰寫（HW5），拆成多個 Markdown 檔方便分工，定版時轉成 Word。每個檔案對應範本的一章或一個元件。撰寫步驟見 [SDS 撰寫流程](./SDS_撰寫流程.md)，後續工作與進度見 [SDS 工作追蹤](./SDS_工作追蹤.md)。
+本文件依課程提供的 SDS 範本撰寫（HW5），拆成多個 Markdown 檔方便分工。平常直接閱讀與撰寫 Markdown，繳交前才轉成 Word。每個檔案對應範本的一章或一個元件。撰寫步驟見 [SDS 撰寫流程](./SDS_撰寫流程.md)，後續工作與進度見 [SDS 工作追蹤](./SDS_工作追蹤.md)。
 
 ## 章節與分工
 
@@ -32,15 +32,15 @@
 - **撰寫提示**：每節開頭的 `<!-- -->` 註解列出「要寫什麼」和「來源」。轉成 Word 時註解不會出現，寫完可以保留。
 - **N/A**：範本章節不適用時寫「N/A：理由」，不能留空。
 - **用語**：依 [領域詞彙](../CONTEXT.md)；設計決策引用 SAD 時寫「SAD D-07」，SDS 自己的決策用 DD-、HO- 編號。
-- **圖**：每張圖都是 `docs/diagrams/` 底下的獨立 `.mmd` 或 `.puml` 檔。本文用 `![圖名](../diagrams/x.puml)` 引用原始檔，轉成 Word 時換成圖片（見[繪圖規範](./diagrams/README.md#在-sds-中引用圖)）。
-- **檢查與轉檔**：`python scripts/check_sds.py` 做機械檢查；`python scripts/build_sds_docx.py` 輸出 `build/SDS.docx`。
+- **圖**：每張圖都是 `docs/diagrams/` 底下的獨立 `.mmd` 檔（Mermaid，GitHub 可直接顯示）。本文用**獨立一行的連結**引用，例如 `[圖 3.5-A Resources 類別圖](../diagrams/sds-3-5-resources-class.mmd)`，轉成 Word 時才換成圖片（見[繪圖規範](./diagrams/README.md#在-sds-中引用圖)）。
+- **檢查與轉檔**：`python scripts/check_sds.py` 做機械檢查；繳交前用 `python scripts/build_sds_docx.py` 輸出 `build/SDS.docx`。
 
 ## 圖檔規劃
 
-| 圖 | 來源 | 原始檔（待建立） | 使用章節 |
+| 圖 | 來源 | 原始檔 | 使用章節 |
 | --- | --- | --- | --- |
-| 模組依賴圖 | SAD 00 圖 3 | `docs/diagrams/architecture-modules.puml` | 2.1 |
-| 各元件類別圖 | 新畫（SAD 10 圖 4、5 是資料實體） | `docs/diagrams/sds-3-x-<元件>-class.puml` | 3.x.1 |
+| 模組依賴圖 | SAD 00 圖 3 | `docs/diagrams/architecture-modules.mmd` | 2.1 |
+| 各元件類別圖 | 新畫（SAD 10 圖 4、5 是資料實體） | `docs/diagrams/sds-3-x-<元件>-class.mmd` | 3.x.1 |
 | 登入與一次性驗證 | SAD 01 圖 10 | `docs/diagrams/identity-login.mmd` | 3.1.2 |
 | 管理設定的共通更新 | SAD 02 圖 11 | `docs/diagrams/merchant-settings-update.mmd` | 3.2.2 |
 | 購物車至價格確認 | SAD 04 圖 12 | `docs/diagrams/cartquote-quote.mmd` | 3.4.2 |

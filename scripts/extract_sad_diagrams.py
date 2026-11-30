@@ -6,7 +6,7 @@
   python scripts/extract_sad_diagrams.py --force  # 覆寫已存在的檔案（會蓋掉手動修改）
 
 〈圖檔規劃〉的「來源」欄寫成「SAD 05 圖 13」，「原始檔」欄寫成 `docs/diagrams/x.mmd`。
-流程圖會在第一行加上直橫線設定（見 docs/diagrams/README.md）。不是 .mmd 的列會略過。
+每個檔案加上標準檔頭（標題、直橫線、不自動換行，見 docs/diagrams/README.md）。不是 .mmd 的列會略過。
 """
 
 from __future__ import annotations
@@ -19,7 +19,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SDS_INDEX = ROOT / "docs" / "SDS.md"
 SAD_DIR = ROOT / "docs" / "SAD"
-STEP_LINES = '%%{init: {"flowchart": {"curve": "step"}}}%%'
+FRONTMATTER = """---
+title: "{title}"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---"""
 SOURCE_RE = re.compile(r"SAD\s*(\d{2})\s*圖\s*(\d+)")
 TARGET_RE = re.compile(r"`(docs/diagrams/[\w.-]+\.mmd)`")
 
@@ -81,14 +87,13 @@ def main() -> None:
             print(f"- 失敗：{label}：{error}")
             failed += 1
             continue
-        first = next((l.strip() for l in body.splitlines() if l.strip()), "")
-        header = [STEP_LINES] if first.startswith(("flowchart", "graph")) else []
-        header += [
-            f"%% {name}",
-            f"%% 來源：docs/SAD/{source.name}〈圖 {figure}〉；由 scripts/extract_sad_diagrams.py 抽出",
-        ]
+        lines = body.rstrip().splitlines()
+        first = next(i for i, line in enumerate(lines) if line.strip())
+        comment = f"%% 來源：docs/SAD/{source.name}〈圖 {figure}〉；由 scripts/extract_sad_diagrams.py 抽出"
+        lines.insert(first + 1, comment)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("\n".join(header + [body.rstrip()]) + "\n", encoding="utf-8", newline="\n")
+        content = FRONTMATTER.format(title=name.replace('"', "'")) + "\n" + "\n".join(lines) + "\n"
+        target.write_text(content, encoding="utf-8", newline="\n")
         print(f"- 建立：{label}")
         created += 1
 

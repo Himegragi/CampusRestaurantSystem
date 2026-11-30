@@ -1,0 +1,168 @@
+---
+title: 圖 3.5-A Resources 類別圖：三種呼叫者、各自的介面
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+classDiagram
+%% SDS 3.5.1 Resources 類別圖（範例）
+%% 來源：docs/SAD/05_庫存與時段_Resources.md、docs/SAD/10_共用資料架構.md 圖 4／圖 5、docs/SAD/00〈Module 分工〉
+%% 回答的問題：誰可以呼叫 Resources、Resources 內部怎麼分工
+%% 不變式寫在 SDS 3.5.1 本文：可用量 >= 0（FR-009）、占用 <= 容量（FR-006）、每份保留只轉移一次（FR-018）
+%% 待確認：consumeOrderResources 對應 SAD 00 的 consume，SAD 05 函式契約表尚未列出
+%% 待確認：時段須落在營業區段內（FR-005、FR-006），SAD 圖 3 尚未畫出 Resources → Merchant 的依賴
+direction TB
+
+namespace Callers {
+  class ResourceController {
+    <<HTTP>>
+  }
+  class Orders {
+    <<module>>
+  }
+  class Worker {
+    <<worker>>
+  }
+}
+
+namespace Resources {
+  class ResourceAdministration {
+    <<interface>>
+    +savePickupSlot(actor, cmd) SlotView
+    +deletePickupSlot(actor, slotId, expectedVersion) void
+    +listBookableSlots(merchantId, date, requestedUnits) BookableSlot[]
+    +adjustInventory(actor, cmd) InventoryView
+  }
+  class OrderResourcePort {
+    <<interface>>
+    +checkAvailability(tx, items, businessDate) AvailabilityResult
+    +reserveOrderResources(tx, items, slot, businessDate) ReservationRecords
+    +consumeOrderResources(tx, reservations) void
+    +applyCancellationResources(tx, order, beforeState, reservations) ReleaseResult
+  }
+  class DailyInventoryInitializer {
+    <<interface>>
+    +ensureDailyInventory(tx, productId, businessDate) Inventory
+  }
+  class ResourcesService {
+    <<internal>>
+  }
+  class InventoryLedger {
+    <<internal>>
+    ~reserve(tx, productId, businessDate, quantity) InventoryReservation
+    ~consume(tx, reservation) void
+    ~release(tx, reservation) void
+    ~adjust(tx, productId, available, dailyDefault, expectedVersion) Inventory
+  }
+  class SlotCapacityLedger {
+    <<internal>>
+    ~occupy(tx, slotId, units) SlotReservation
+    ~release(tx, reservation) void
+    ~changeCapacity(tx, slotId, capacity, expectedVersion) PickupSlot
+  }
+  class SlotRules {
+    <<internal>>
+    ~validateSchedule(slot, businessSections) void
+    ~isBookable(slot, requestedUnits, now) BookableResult
+  }
+  class Inventory {
+    <<entity>>
+    -UUID productId
+    -Date businessDate
+    -Integer availableQuantity
+    -Integer reservedQuantity
+    -Integer consumedQuantity
+    -Integer version
+  }
+  class InventorySetting {
+    <<entity>>
+    -UUID productId
+    -Integer dailyDefaultQuantity
+    -Date effectiveFrom
+  }
+  class PickupSlot {
+    <<entity>>
+    -UUID id
+    -UUID merchantId
+    -Timestamp startAt
+    -Timestamp endAt
+    -Integer capacity
+    -Integer occupiedUnits
+    -Timestamp firstUsedAt
+    -Integer version
+    +bookingDeadline() Timestamp
+  }
+  class InventoryReservation {
+    <<entity>>
+    -UUID productId
+    -Date businessDate
+    -Integer quantity
+    -ReservationState state
+  }
+  class SlotReservation {
+    <<entity>>
+    -UUID slotId
+    -Integer units
+    -SlotReservationState state
+  }
+  class ReservationState {
+    <<enumeration>>
+    RESERVED
+    CONSUMED
+    RELEASED
+  }
+  class SlotReservationState {
+    <<enumeration>>
+    OCCUPIED
+    RELEASED
+  }
+  class ResourceError {
+    <<enumeration>>
+    INSUFFICIENT_STOCK
+    SLOT_FULL
+    VERSION_CONFLICT
+    RESOURCE_INTEGRITY_ERROR
+  }
+}
+
+namespace Infrastructure {
+  class TransactionContext {
+    <<interface>>
+  }
+  class Clock {
+    <<interface>>
+    +now() Timestamp
+  }
+}
+
+namespace Merchant {
+  class BusinessScheduleReader {
+    <<interface>>
+    +getBusinessSections(merchantId, date) BusinessSection[]
+  }
+}
+
+ResourceController ..> ResourceAdministration : 商家設定時段與庫存
+Orders ..> OrderResourcePort : 建單、接單、取消（同一交易）
+Worker ..> DailyInventoryInitializer : 每日初始化
+
+ResourcesService ..|> ResourceAdministration
+ResourcesService ..|> OrderResourcePort
+ResourcesService ..|> DailyInventoryInitializer
+ResourcesService --> InventoryLedger
+ResourcesService --> SlotCapacityLedger
+ResourcesService --> SlotRules
+
+InventoryLedger ..> Inventory
+InventoryLedger ..> InventorySetting
+InventoryLedger ..> InventoryReservation
+SlotCapacityLedger ..> PickupSlot
+SlotCapacityLedger ..> SlotReservation
+InventoryReservation --> ReservationState
+SlotReservation --> SlotReservationState
+
+InventoryLedger ..> TransactionContext
+SlotCapacityLedger ..> TransactionContext
+SlotRules ..> Clock
+SlotRules ..> BusinessScheduleReader

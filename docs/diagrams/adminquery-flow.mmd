@@ -1,7 +1,12 @@
-%%{init: {"flowchart": {"curve": "step"}}}%%
-%% 管理查詢與統計
-%% 來源：docs/SAD/08_查詢與統計_AdministrationQuery.md〈圖 18〉；由 scripts/extract_sad_diagrams.py 抽出
+---
+title: "管理查詢與統計"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
 flowchart TD
+%% 來源：docs/SAD/08_查詢與統計_AdministrationQuery.md〈圖 18〉；由 scripts/extract_sad_diagrams.py 抽出
   A["輸入日期、商家、狀態或操作紀錄篩選"] --> AUTH{"有效管理員？"}
   AUTH -->|否| DENY["FORBIDDEN"]
   AUTH -->|是| FILTER{"日期、篩選與分頁合法？<br/>起迄皆含，最多九十二天"}

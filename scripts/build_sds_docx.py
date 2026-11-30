@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把 SDS 的 Markdown 檔合併並轉成 Word（build/SDS.docx），圖由 .puml／.mmd 原始檔產生。
+"""繳交前使用：把 SDS 的 Markdown 檔合併並轉成 Word（build/SDS.docx）。平常直接閱讀與撰寫 Markdown 即可。
 
 用法：
   python scripts/build_sds_docx.py                  # 產生圖片並輸出 build/SDS.docx
@@ -7,12 +7,13 @@
   python scripts/build_sds_docx.py --diagrams-only  # 只把 docs/diagrams/ 的所有圖產生成 PNG（檢查每張圖能否產生）
 
 需要的工具：
-  pandoc            https://pandoc.org/installing.html
-  Java + PlantUML   V1.2024.6 以上；用 --plantuml-jar 或環境變數 PLANTUML_JAR 指定 jar 的位置
+  pandoc            https://pandoc.org/installing.html（winget install JohnMacFarlane.Pandoc）
   Node.js           Mermaid 圖以 npx 執行 mermaid-cli（第一次會下載）
+  Java + PlantUML   只有使用 .puml 時才需要；用 --plantuml-jar 或環境變數 PLANTUML_JAR 指定 jar 的位置
 
-本文用 ![圖名](../diagrams/x.puml) 引用圖的原始檔；轉檔時換成產生的 PNG。
-HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行不會出現在 Word 中；文件之間的連結只保留文字。
+本文用獨立一行的連結引用圖的原始檔，例如 [圖 3.5-A Resources 類別圖](../diagrams/sds-3-5-resources-class.mmd)；
+轉檔時這一行會換成產生的 PNG。產生的圖片放在 build/，不 commit。
+HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行不會出現在 Word 中；其他文件之間的連結只保留文字。
 """
 
 from __future__ import annotations
@@ -31,14 +32,15 @@ SDS_INDEX = DOCS / "SDS.md"
 DIAGRAMS = DOCS / "diagrams"
 BUILD = ROOT / "build"
 BUILD_DIAGRAMS = BUILD / "diagrams"
-MERMAID_CLI = "@mermaid-js/mermaid-cli@11.4.0"
+MERMAID_CLI = "@mermaid-js/mermaid-cli@11.17.1"
 PLACEHOLDERS = ("【待填】", "【待確認】", "【待鎖定】")
 PAGE_BREAK = '```{=openxml}\n<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n```'
 PANDOC_FORMAT = "markdown-tex_math_dollars-subscript-superscript"
 
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 META_BLOCK_RE = re.compile(r"^```yaml\n元件:.*?^```\n?", re.S | re.M)
-IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+\.(?:puml|mmd))\)")
+# 獨立一行、指向圖原始檔的連結（或圖片語法）視為一張圖
+FIGURE_RE = re.compile(r"^!?\[([^\]]+)\]\(([^)\s]+\.(?:puml|mmd))\)[ \t]*$", re.M)
 LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)")
 
 
@@ -84,7 +86,7 @@ def preprocess(path: Path, diagrams: dict[Path, Path]) -> str:
         diagrams[source] = png_for(source)
         return f"![{match.group(1)}](diagrams/{png_for(source).name})"
 
-    text = IMAGE_RE.sub(image, text)
+    text = FIGURE_RE.sub(image, text)
     text = LINK_RE.sub(lambda m: m.group(0) if re.match(r"^[a-z]+:", m.group(2)) else m.group(1), text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -122,7 +124,7 @@ def render(source: Path, target: Path, tools: dict[str, str | None]) -> None:
     else:
         require(tools, ["npx"])
         result = subprocess.run(
-            [tools["npx"], "-y", "-p", MERMAID_CLI, "mmdc", "-i", str(source), "-o", str(target), "-b", "white", "-t", "neutral"],
+            [tools["npx"], "-y", "-p", MERMAID_CLI, "mmdc", "-i", str(source), "-o", str(target), "-b", "white", "-t", "neutral", "-w", "2400"],
             stderr=subprocess.PIPE,
         )
     if result.returncode != 0:

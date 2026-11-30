@@ -311,8 +311,8 @@ def check_terms(report: Report) -> None:
 def registered_diagrams() -> set[str]:
     text = read(SDS_INDEX) + "\n" + read(APPENDIX)
     names = set(re.findall(r"docs/diagrams/([\w.-]+\.(?:puml|mmd))", text))
-    names |= {f"sds-3-{n}-{name.lower()}-class.puml" for n, name, _ in components()}
-    names.add("architecture-modules.puml")
+    names |= {f"sds-3-{n}-{name.lower()}-class.mmd" for n, name, _ in components()}
+    names.add("architecture-modules.mmd")
     return names
 
 
@@ -338,19 +338,26 @@ def check_diagrams(report: Report) -> None:
             if "skinparam monochrome true" not in text:
                 report.warn("圖", f"{rel(path)} 沒有 skinparam monochrome true")
         else:
-            lines = [l for l in text.splitlines() if l.strip() and not l.strip().startswith("%%")]
-            if not lines:
+            frontmatter = re.match(r"^---\n(.*?)\n---\n(.*)$", text.replace("\r\n", "\n"), re.S)
+            header, body = (frontmatter.group(1), frontmatter.group(2)) if frontmatter else ("", text)
+            if not any(l.strip() and not l.strip().startswith("%%") for l in body.splitlines()):
                 report.error("圖", f"{rel(path)} 沒有內容")
-            elif lines[0].startswith(("flowchart", "graph")) and '"curve": "step"' not in text:
-                report.warn("圖", f"{rel(path)} 是流程圖，但沒有設定直橫線（curve: step）")
+            if not re.search(r"^title:\s*\S", header, re.M):
+                report.warn("圖", f"{rel(path)} 的檔頭沒有 title")
+            if not re.search(r"curve:\s*step", header) or not re.search(r"markdownAutoWrap:\s*false", header):
+                report.warn("圖", f"{rel(path)} 沒有使用標準檔頭（curve: step、markdownAutoWrap: false），見 docs/diagrams/README.md")
 
     for path in sds_files():
         body = outside_fences(strip_comments(read(path)))
         for match in LINK_RE.finditer(body):
-            if match.group(1) == "!":
-                target = (path.parent / match.group(3)).resolve()
-                if not target.exists():
-                    report.error("圖", f"{rel(path)}:{line_of(body, match.start())} 引用的圖 {match.group(3)} 不存在")
+            if match.group(1) != "!":
+                continue
+            where = f"{rel(path)}:{line_of(body, match.start())}"
+            target = (path.parent / match.group(3)).resolve()
+            if target.suffix in (".mmd", ".puml"):
+                report.error("圖", f"{where} 用圖片語法引用原始檔，GitHub 會顯示成破圖；請改成獨立一行的連結 [圖名]({match.group(3)})")
+            elif not target.exists():
+                report.error("圖", f"{where} 引用的圖 {match.group(3)} 不存在")
 
 
 # ---------- 連結 ----------

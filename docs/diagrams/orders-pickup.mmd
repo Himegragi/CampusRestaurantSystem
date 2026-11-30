@@ -1,7 +1,12 @@
-%%{init: {"flowchart": {"curve": "step"}}}%%
-%% 交付核碼與未取
-%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 17〉；由 scripts/extract_sad_diagrams.py 抽出
+---
+title: "交付核碼與未取"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
 flowchart TD
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 17〉；由 scripts/extract_sad_diagrams.py 抽出
   A["新狀態操作已通過身分、版本與可取餐檢查"] --> ACT{"本次動作？"}
   ACT -->|完成交付| DAY{"仍在取餐碼所屬營業日？"}
   DAY -->|否| EXPIRED["PICKUP_CODE_EXPIRED"]

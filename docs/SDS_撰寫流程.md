@@ -24,8 +24,8 @@
 | 步驟 | 誰做 | 做什麼 | 產出 |
 | --- | --- | --- | --- |
 | 1. 開工 | 人 | 開分支 `sds/3-5-resources`；讀骨架每節的註解；確認 YAML 區塊的不變式 | 分支 |
-| 2. 類別圖草稿 | AI | 用〈提示詞 A〉依 SAD 起草 `.puml` | `docs/diagrams/sds-3-x-<元件>-class.puml` |
-| 3. 確認類別圖 | 人 | 產生圖片並檢查；決定圖中的【待確認】；必要時請 AI 修改 | 定稿的類別圖 |
+| 2. 類別圖草稿 | AI | 用〈提示詞 A〉依 SAD 起草 `.mmd` | `docs/diagrams/sds-3-x-<元件>-class.mmd` |
+| 3. 確認類別圖 | 人 | 在 GitHub 或 VS Code 預覽圖並檢查；決定圖中的【待確認】；必要時請 AI 修改 | 定稿的類別圖 |
 | 4. 本文草稿 | AI | 用〈提示詞 B〉起草 3.x.1～3.x.6 | 元件檔草稿、【待確認】清單、AI 建議 |
 | 5. 作者審閱 | 人 | 逐句對照來源；回答所有【待確認】；設計判斷用自己的話改寫；確認圖文一致 | 作者版本 |
 | 6. 自我檢查 | 另一個 AI | 新對話，用〈提示詞 C〉從讀者角度找看不懂、對不上的地方；作者修正 | 修正後的元件檔 |
@@ -56,7 +56,7 @@
 ```text
 你是 SDS 的撰寫助手，負責起草，不負責做設計決定。
 
-任務：起草 docs/diagrams/sds-3-5-resources-class.puml，畫出 Resources 元件的類別圖。
+任務：起草 docs/diagrams/sds-3-5-resources-class.mmd，畫出 Resources 元件的類別圖。
 
 只能使用這些來源：
 - docs/SAD/05_庫存與時段_Resources.md
@@ -64,12 +64,12 @@
 - docs/SAD/10_共用資料架構.md 的圖 4、圖 5
 - docs/SDS/02_設計決策與理由.md
 
-繪圖規則依 docs/diagrams/README.md，並參考已完成的 docs/diagrams/sds-3-5-resources-class.puml 的寫法。
+繪圖規則依 docs/diagrams/README.md，並參考已完成的 docs/diagrams/sds-3-5-resources-class.mmd 的寫法。
 
 規則：
-1. 只畫來源裡有的類別、方法、依賴。來源沒寫但你認為需要的，用 note 標「待確認」並說明原因。
+1. 只畫來源裡有的類別、方法、依賴。來源沒寫但你認為需要的，用 %% 註解標「待確認」並說明原因。
 2. 呼叫者各自使用的介面要分開畫；外部依賴畫成 <<interface>>。
-3. 不變式用 note 標在負責的類別旁，附需求編號。
+3. 不變式不畫進圖裡，改用 %% 註解列出，附需求編號（本文 3.x.1 再寫成文字）。
 4. 只修改這一個檔案。
 
 完成後回覆：新增或修改了哪些元素、所有「待確認」清單、來源之間的矛盾。
@@ -86,7 +86,7 @@
 - 該檔每節開頭 <!-- --> 註解列出的來源
 - docs/SRS.md、docs/SRS_決議紀錄.md、CONTEXT.md
 - docs/SDS/02_設計決策與理由.md
-- docs/diagrams/sds-3-5-resources-class.puml（已由團隊確認）
+- docs/diagrams/sds-3-5-resources-class.mmd（已由團隊確認）
 
 規則：
 1. 只寫來源裡有的內容。來源沒有或互相矛盾時，寫「【待確認】」並說明缺什麼，不要猜。
@@ -106,7 +106,7 @@
 請以第一次讀這份文件的組員身分，閱讀 docs/SDS/03-5_庫存與時段_Resources.md。
 不要修改任何檔案，只回答：
 1. 哪些句子或段落看不懂，或需要讀過 SAD 才看得懂？
-2. 哪些內容和 docs/SRS.md、CONTEXT.md、類別圖 docs/diagrams/sds-3-5-resources-class.puml 對不上？請引用原文。
+2. 哪些內容和 docs/SRS.md、CONTEXT.md、類別圖 docs/diagrams/sds-3-5-resources-class.mmd 對不上？請引用原文。
 3. 哪些小節還不足以讓人照著實作或寫測試？
 每一點都指出小節編號。沒有問題就直接說沒有。
 ```

@@ -3,7 +3,7 @@
 
 用法：
   python scripts/build_review_prompt.py consistency docs/SDS/03-5_庫存與時段_Resources.md
-  python scripts/build_review_prompt.py design docs/SDS/03-5_庫存與時段_Resources.md --context docs/diagrams/sds-3-5-resources-class.puml
+  python scripts/build_review_prompt.py design docs/SDS/03-5_庫存與時段_Resources.md --context docs/diagrams/sds-3-5-resources-class.mmd
   python scripts/build_review_prompt.py consistency docs/SDS/03-5_庫存與時段_Resources.md --since 1a2b3c4 --round 2
   python scripts/build_review_prompt.py design docs/SDS/03-5_庫存與時段_Resources.md --stdout | claude -p
 
@@ -159,7 +159,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="組出 SDS 審查 prompt（審查標準見 REVIEW.md）")
     parser.add_argument("type", choices=REVIEW_TYPES, help="consistency＝一致性審查；design＝設計原則審查（HW5 Part B）")
     parser.add_argument("targets", nargs="+", type=Path, help="待審文件")
-    parser.add_argument("--context", nargs="*", type=Path, default=[], help="額外提供的依據，例如類別圖 .puml 或程式碼")
+    parser.add_argument("--context", nargs="*", type=Path, default=[], help="額外提供的依據，例如類別圖 .mmd 或程式碼")
     parser.add_argument("--since", help="第 2 輪起使用：上一輪審查時的 commit，只審之後的修改")
     parser.add_argument("--round", type=int, default=None, help="審查輪次（預設：有 --since 時為 2，否則為 1）")
     parser.add_argument("--stdout", action="store_true", help="同時把 prompt 輸出到標準輸出，方便用管線交給 CLI 工具")

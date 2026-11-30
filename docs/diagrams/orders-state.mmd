@@ -1,6 +1,12 @@
-%% 訂單狀態圖
-%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 6〉；由 scripts/extract_sad_diagrams.py 抽出
+---
+title: "訂單狀態圖"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
 stateDiagram-v2
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 6〉；由 scripts/extract_sad_diagrams.py 抽出
   state "待商家確認" as PENDING_ACCEPTANCE
   state "製作中" as PREPARING
   state "可取餐" as READY_FOR_PICKUP

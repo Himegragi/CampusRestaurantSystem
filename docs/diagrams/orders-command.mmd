@@ -1,7 +1,12 @@
-%%{init: {"flowchart": {"curve": "step"}}}%%
-%% 狀態操作檢查與提交
-%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 14〉；由 scripts/extract_sad_diagrams.py 抽出
+---
+title: "狀態操作檢查與提交"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
 flowchart TD
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 14〉；由 scripts/extract_sad_diagrams.py 抽出
   A["applyOrderCommand<br/>使用者狀態操作或受控系統狀態操作"] --> AUTH["依共用順序取鎖<br/>重新驗證操作者及訂單範圍"]
   AUTH --> VALID{"有權操作？"}
   VALID -->|否| DENY["拒絕，結束交易"]

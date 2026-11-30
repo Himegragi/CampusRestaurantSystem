@@ -1,7 +1,12 @@
-%%{init: {"flowchart": {"curve": "step"}}}%%
-%% 管理設定的共通更新
-%% 來源：docs/SAD/02_商家與營業_Merchant.md〈圖 11〉；由 scripts/extract_sad_diagrams.py 抽出
+---
+title: "管理設定的共通更新"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
 flowchart TD
+%% 來源：docs/SAD/02_商家與營業_Merchant.md〈圖 11〉；由 scripts/extract_sad_diagrams.py 抽出
   A["管理畫面提交 input 與 expectedVersion"] --> B{"目前角色與資料歸屬合法？"}
   B -->|否| E["拒絕，不修改設定"]
   B -->|是| C{"格式與該功能業務條件合法？"}
