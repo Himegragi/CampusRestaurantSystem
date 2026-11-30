@@ -107,7 +107,7 @@ python scripts/build_sds_docx.py --diagrams-only   # 產生 docs/diagrams/ 所�
 python scripts/build_sds_docx.py                   # 產生本文引用的圖，並輸出 build/SDS.docx
 ```
 
-產生的圖片與 Word 檔放在 `build/`，不 commit；Git 裡以原始檔為準。
+產生的圖片與 Word 檔放在 `build/`，不 commit；Git 裡以原始檔為準。Mermaid 圖以 `neutral` 主題（灰階）產生，和 PlantUML 的 `monochrome` 一致，印成黑白也清楚。
 
 ## commit 前檢查
 

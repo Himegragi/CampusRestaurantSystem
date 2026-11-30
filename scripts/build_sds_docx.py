@@ -122,7 +122,7 @@ def render(source: Path, target: Path, tools: dict[str, str | None]) -> None:
     else:
         require(tools, ["npx"])
         result = subprocess.run(
-            [tools["npx"], "-y", "-p", MERMAID_CLI, "mmdc", "-i", str(source), "-o", str(target), "-b", "white"],
+            [tools["npx"], "-y", "-p", MERMAID_CLI, "mmdc", "-i", str(source), "-o", str(target), "-b", "white", "-t", "neutral"],
             stderr=subprocess.PIPE,
         )
     if result.returncode != 0:
