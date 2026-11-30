@@ -12,6 +12,8 @@
 | [SRS](docs/SRS.md) | 軟體需求規格，是設計與驗收的需求依據 |
 | [SRS 決議紀錄](docs/SRS_決議紀錄.md) | SRS 待決議事項的決議結果與後續範圍變更 |
 | [SAD](docs/SAD.md) | 系統架構設計入口：架構概覽、關鍵規則，以及各模組文件與圖表索引 |
+| [SDS](docs/SDS.md) | 軟體設計規格書（HW5）：依課程範本描述各元件的詳細設計，以及章節分工 |
+| [SDS 審查標準](REVIEW.md) | AI 工具與組員共用的 SDS 審查標準；prompt 由 `scripts/build_review_prompt.py` 產生 |
 | [UML 系統架構圖](docs/UML_系統架構.md) | 一張圖看系統由哪幾塊組成、誰依賴誰 |
 | [術語一致性檢查](docs/術語一致性檢查.md) | PRD、SRS、SAD 之間的術語問題與處理狀態 |
 | [領域詞彙](CONTEXT.md) | 已確認的領域用語及應避免的說法 |
