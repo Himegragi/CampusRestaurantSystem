@@ -35,7 +35,7 @@
 | G3 | 畫其他 7 個元件的類別圖 | — | 🟡 | 每個元件都有類別圖 |
 | G4 | 把〈圖檔規劃〉列出的 14 張 SAD Mermaid 圖抽成 `.mmd` 檔 | — | ✅ | 對照 [SDS 索引〈圖檔規劃〉](./SDS.md#圖檔規劃) |
 | G5 | 2.1 架構圖 `architecture-modules.mmd`：以抽出的 SAD 圖 3 為基礎調整 | — | 🟡 | 元件與依賴方向和 2.1 本文一致 |
-| G6 👤 | 決定是否把 G1 發現的缺口補回 SAD（含 3.2 類別圖註解列出的待同步項目：SAD 圖 3、SAD 11 錯誤碼與 `GET /merchants`、SAD 12 商家畫面、SAD 02／05 依決議 R-08） | G1 | ⬜ | SAD 和 SDS 一致 |
+| G6 👤 | 決定是否把 G1 發現的缺口補回 SAD | G1 | ⬜ | SAD 和 SDS 一致 |
 | G7 | 同步 3.2 類別圖的決定（2026-12-01）：Resources 類別圖 `getBusinessSections` 補 `tx`、Orders 類別圖加 `ActiveOrderReader`、Identity 類別圖加 `AccountStatusPort`；SAD 圖 3 補 Resources → Merchant、SAD 11 補 `INVALID_MERCHANT_TRANSITION` 交給 G6 決定 | G1、G2 | ⬜ | 各類別圖與 [3.2-A](./diagrams/sds-3-2-merchant-class.mmd)、[3.2-B](./diagrams/sds-3-2-merchantlifecycle-class.mmd) 一致 |
 | G8 | 畫商家停用循序圖 [`merchant-disable.mmd`](./diagrams/merchant-disable.mmd)（圖 3.2-D） | — | 🟡 | 預覽、確認、重驗與衝突分支和 3.2.2 一致 |
 
