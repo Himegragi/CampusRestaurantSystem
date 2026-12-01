@@ -16,6 +16,7 @@
 ## SDS 撰寫與審查
 
 - 依 [docs/SDS_撰寫流程.md](docs/SDS_撰寫流程.md) 撰寫：只根據來源起草，來源沒寫的標 `【待確認】`。
+- 起草時：每個主張附出處（例如「SRS FR-009」、「SAD 05〈資源處理矩陣與營業日〉」）；保留 HTML 註解與 YAML 區塊；只改被指定的檔案。完成後回覆【待確認】清單與建議，建議不寫進文件。
 - 圖依 [docs/diagrams/README.md](docs/diagrams/README.md) 繪製。
 - 審查 SDS 時，依 [REVIEW.md](REVIEW.md) 的標準與回報格式；審查 prompt 用 `scripts/build_review_prompt.py` 產生。
 - 修改 SDS 後、commit 前，執行 `python scripts/check_sds.py`，有錯誤要先修正。
