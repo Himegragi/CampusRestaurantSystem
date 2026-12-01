@@ -1,0 +1,94 @@
+---
+title: 圖 3.2-B MerchantLifecycle 類別圖：商家停用與恢復如何在同一交易內協調各元件
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+classDiagram
+%% 來源：docs/SAD/02_商家與營業_Merchant.md（函式契約、時段與停用協作）、docs/SAD/00_系統架構與模組分工.md（圖 0、圖 3）、docs/SAD/06_訂單與交易_Orders.md（自動取消與商家停用協作、共用鎖順序）、docs/SAD/01_身分與帳號_Identity.md（changeAccountStatus）、docs/SAD/11_共用API與錯誤契約.md（端點索引）、SRS FR-004、FR-026、FR-027
+%% 回答的問題：商家停用與恢復如何在同一交易內協調 Merchant、Identity、Orders、Audit；Merchant 內部見圖 3.2-A（sds-3-2-merchant-class.mmd）
+%% 不變式寫在 SDS 3.2.1 本文：停用商家時，其全部進行中訂單在同一交易內取消（FR-004、決議 B-03）
+%% 交易：MerchantLifecycle 開啟並持有單一 TransactionContext，所有內部呼叫沿用同一交易、不自行提交（SAD 02〈時段與停用協作〉、SAD 00 圖 3）
+%% 鎖順序：依 SAD 06〈共用鎖順序與競爭處理〉的全域順序取鎖，取得全部前置鎖後重驗管理員有效性（SAD 02〈時段與停用協作〉）
+%% confirmationToken 綁 merchantId、商家版本與排序後的受影響訂單 ID／version 集合；不符時整筆不生效，回 VERSION_CONFLICT 要求重新確認（SAD 02）
+%% 決定（2026-12-01）：命名規則同圖 3.2-A；ConfirmationTokenIssuer、DisablePreview、DisableResult 沿用草稿命名
+%% 決定（2026-12-01）：恢復時由 setMerchantStatusInTransaction 一併把接單狀態設為暫停接單，MerchantLifecycle 不另外呼叫（見圖 3.2-A）
+%% 決定（2026-12-01）：Orders 新增只讀的 ActiveOrderReader.listActiveOrderVersions；預覽時用它簽發 token，確認時取得全部鎖後再讀一次並與 token 比對
+%% 決定（2026-12-01）：Identity 新增 AccountStatusPort.setMerchantAccountStatusInTransaction；停用時同交易停用商家帳號並撤銷其全部 Session，恢復時只恢復帳號、不恢復舊 Session；changeAccountStatus 仍拒絕單獨停用商家帳號
+%% 決定（2026-12-01）：停用已停用的商家、恢復非停用中的商家，回新增的 INVALID_MERCHANT_TRANSITION／409；重複送出因版本不符仍回 VERSION_CONFLICT
+%% 待同步：ActiveOrderReader 加入 Orders 類別圖（G2）；AccountStatusPort 加入 Identity 類別圖（G3）；SAD 11 補 INVALID_MERCHANT_TRANSITION（G6）
+direction TB
+
+namespace Callers {
+  class MerchantController {
+    <<HTTP>>
+  }
+}
+
+namespace Lifecycle {
+  class MerchantLifecycle {
+    <<application>>
+    +previewMerchantDisable(actor, merchantId) DisablePreview
+    +disableMerchant(actor, merchantId, confirmed, confirmationToken) DisableResult
+    +restoreMerchant(actor, merchantId, expectedVersion) MerchantView
+  }
+  class ConfirmationTokenIssuer {
+    <<internal>>
+    ~issue(merchantId, merchantVersion, affectedOrders) ConfirmationToken
+    ~verify(token, merchantId, merchantVersion, affectedOrders) boolean
+  }
+}
+
+namespace Merchant {
+  class MerchantStatusPort {
+    <<interface>>
+    +setMerchantStatusInTransaction(tx, merchantId, status, expectedVersion) MerchantView
+  }
+}
+
+namespace Identity {
+  class AccountStatusPort {
+    <<interface>>
+    +setMerchantAccountStatusInTransaction(tx, merchantId, status) void
+  }
+}
+
+namespace Orders {
+  class ActiveOrderReader {
+    <<interface>>
+    +listActiveOrderVersions(tx, merchantId) OrderVersion[]
+  }
+  class OrderCommands {
+    <<interface>>
+    +applyOrderCommand(tx, command) OrderResult
+  }
+}
+
+namespace Audit {
+  class AuditAppender {
+    <<interface>>
+    +appendAuditEvent(tx, event) void
+  }
+}
+
+namespace Infrastructure {
+  class DataAccess {
+    <<interface>>
+    +withTransaction(work) Result
+  }
+  class TransactionContext {
+    <<interface>>
+  }
+}
+
+MerchantController ..> MerchantLifecycle : 管理員停用預覽、停用、恢復
+
+MerchantLifecycle --> ConfirmationTokenIssuer
+MerchantLifecycle ..> DataAccess : 開啟並持有交易
+DataAccess ..> TransactionContext : 建立
+MerchantLifecycle ..> MerchantStatusPort : 商家狀態
+MerchantLifecycle ..> AccountStatusPort : 帳號與 Session
+MerchantLifecycle ..> ActiveOrderReader : 受影響訂單
+MerchantLifecycle ..> OrderCommands : 系統取消
+MerchantLifecycle ..> AuditAppender : 操作紀錄
