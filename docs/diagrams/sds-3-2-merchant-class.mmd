@@ -21,7 +21,10 @@ classDiagram
 %% 決定（2026-12-01）：保留 Resources → Merchant 依賴（FR-006、SAD 05），getBusinessSections 帶 tx，與 G1 一起定案
 %% 決定（2026-12-01）：學生的 GET /merchants 由 MerchantDirectoryReader.listPublicMerchants 提供；不列出 DISABLED 商家，接單狀態以 BusinessScheduleRules.evaluate 計算（SAD 10 營業判定集中處理）
 %% 決定（2026-12-01，決議 R-08）：相鄰區段（前一段 endMinute 等於後一段 startMinute）不算重疊；營業設定變更不檢查既有時段，Resources 列出與保留時段時以 getBusinessSections 重新檢查
-%% 待同步：Resources 類別圖的 getBusinessSections 補 tx（G1）；SAD 圖 3 補 Resources → Merchant、SAD 11 註明 GET /merchants 的負責模組（G6）
+%% 決定（2026-12-01，決議 R-09）：createMerchant 建立的商家為 ACTIVE、暫停接單（acceptingOrders = false）、version 1；名稱、位置、聯絡方式、取餐說明存在 merchant 列
+%% 決定（2026-12-01）：管理畫面讀取用 listMerchants、getMerchant、getBusinessSchedule，回傳 version 供後續修改；Weekday 為 MON～SUN；getBusinessSections 遇例外休息日回空清單
+%% 決定（2026-12-01）：送單的 serverNow 在 Orders 取得商家共享鎖之後取樣（FR-005「建立訂單時」）
+%% 待同步：Resources 類別圖的 getBusinessSections 補 tx（G1）；SAD 圖 3 補 Resources → Merchant、SAD 10 補商家欄位、SAD 11 補 GET /merchants 負責模組與三個管理讀取端點（G6）
 direction TB
 
 namespace Callers {
@@ -42,8 +45,11 @@ namespace Callers {
 namespace Merchant {
   class MerchantAdministration {
     <<interface>>
+    +listMerchants(actor, cursor) MerchantView[]
+    +getMerchant(actor, merchantId) MerchantView
     +createMerchant(actor, cmd) MerchantView
     +updateMerchant(actor, cmd) MerchantView
+    +getBusinessSchedule(actor) BusinessScheduleView
     +updateBusinessSchedule(actor, cmd) BusinessScheduleView
   }
   class BusinessPolicyReader {
@@ -75,6 +81,10 @@ namespace Merchant {
   class MerchantEntity["Merchant"] {
     <<entity>>
     -UUID id
+    -String name
+    -String location
+    -String contact
+    -String pickupInstructions
     -MerchantStatus status
     -Boolean acceptingOrders
     -String timezone
@@ -100,6 +110,16 @@ namespace Merchant {
     <<enumeration>>
     ACTIVE
     DISABLED
+  }
+  class Weekday {
+    <<enumeration>>
+    MON
+    TUE
+    WED
+    THU
+    FRI
+    SAT
+    SUN
   }
   class UnavailableReason {
     <<enumeration>>
@@ -140,6 +160,7 @@ MerchantService ..> MerchantEntity
 MerchantService ..> BusinessSchedule
 MerchantService ..> ClosedDate
 BusinessSchedule *-- BusinessSection
+BusinessSection --> Weekday
 MerchantEntity --> MerchantStatus
 BusinessScheduleRules ..> UnavailableReason
 
