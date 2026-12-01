@@ -24,7 +24,9 @@ classDiagram
 %% 決定（2026-12-01，決議 R-09）：createMerchant 建立的商家為 ACTIVE、暫停接單（acceptingOrders = false）、version 1；名稱、位置、聯絡方式、取餐說明存在 merchant 列
 %% 決定（2026-12-01）：管理畫面讀取用 listMerchants、getMerchant、getBusinessSchedule，回傳 version 供後續修改；Weekday 為 MON～SUN；getBusinessSections 遇例外休息日回空清單
 %% 決定（2026-12-01）：送單的 serverNow 在 Orders 取得商家共享鎖之後取樣（FR-005「建立訂單時」）
-%% 待同步：Resources 類別圖的 getBusinessSections 補 tx（G1）；SAD 圖 3 補 Resources → Merchant、SAD 10 補商家欄位、SAD 11 補 GET /merchants 負責模組與三個管理讀取端點（G6）
+%% 決定（2026-12-01，第 2 輪審查 C3）：寫入時在交易內重驗操作者：updateBusinessSchedule 為鎖商家帳號並重驗 → 鎖商家 → 驗版本；updateMerchant 為鎖商家 → 鎖管理員帳號並重驗 → 驗版本；重驗使用 Identity 的交易內授權介面（3.1）
+%% 決定（2026-12-01，第 2 輪審查 C7）：PATCH 缺漏的欄位不修改，至少帶一個商家欄位；name、location、contact 不可為 null，pickupInstructions 送 null 表示清空（SAD 11）
+%% 待同步：SAD 圖 3 補 Resources → Merchant、SAD 10 補商家欄位、SAD 11 補 GET /merchants 負責模組與三個管理讀取端點（G6）
 direction TB
 
 namespace Callers {

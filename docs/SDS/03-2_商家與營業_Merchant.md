@@ -98,7 +98,7 @@ Merchant 負責商家資料、營業設定與接單資格（SAD 02 開頭）。�
 
 - **多語系**：僅繁體中文（SRS §1.2、EI-001）。
 
-**待同步**：Resources（`getBusinessSections` 帶 `tx`，G1）、Orders（`ActiveOrderReader`、`lockActiveOrdersForMerchant`，G2）、Identity（`AccountStatusPort`，G3）的類別圖；SAD 圖 3 與 SAD 02、05、10、11、12（G6）。
+**待同步**：Orders（`ActiveOrderReader`、`lockActiveOrdersForMerchant`，G2）、Identity（`AccountStatusPort`；`createPrivilegedAccount` 先鎖商家，決議 R-09，G3）的類別圖；SAD 圖 3 與 SAD 01、02、05、10、11、12（G6）。
 
 ### 圖 3.2-A 類別圖
 
@@ -127,8 +127,17 @@ SAD 的圖已抽成 docs/diagrams/*.mmd；本文用獨立一行的連結引用�
 
 [圖 3.2-C 管理設定的共通更新](../diagrams/merchant-settings-update.mmd)
 
-- **新增** `createMerchant`：驗證角色與欄位後寫入。沒有既有資料列，不鎖、不驗版本；新商家為 `ACTIVE`、暫停接單、`version` 1。商家帳號由管理員之後另外建立（決議 R-09）。
-- **修改** `updateMerchant`、`updateBusinessSchedule`：依序驗證角色與資料歸屬、格式與業務條件；停用或恢復改走流程 3、4；在交易內鎖商家、重驗 `expectedVersion`，儲存設定與操作紀錄後提交；提交成功才更新畫面（SAD 02〈圖 11〉）。
+圖 3.2-C 只描述修改（帶 `expectedVersion`）的流程。
+
+- **新增** `createMerchant`：驗證欄位後，在交易內鎖管理員帳號並重驗後寫入。沒有既有資料列，不驗版本；新商家為 `ACTIVE`、暫停接單、`version` 1。商家帳號由管理員之後另外建立（決議 R-09）。
+- **修改** `updateMerchant`、`updateBusinessSchedule`：驗證格式與業務條件；停用或恢復改走流程 3、4；在交易內依下表取鎖並重驗操作者，再重驗 `expectedVersion`，儲存設定與操作紀錄後提交；提交成功才更新畫面（SAD 02〈圖 11〉）。
+
+| 操作 | 交易內取鎖與重驗順序 |
+| --- | --- |
+| `updateBusinessSchedule`（商家人員） | 鎖商家帳號並重驗仍有效 → 鎖商家 → 驗 `expectedVersion` |
+| `updateMerchant`（管理員） | 鎖商家 → 鎖管理員帳號並重驗 → 驗 `expectedVersion` |
+
+順序依 SAD 06〈共用鎖順序與競爭處理〉的「商家帳號 → 商家 → 其他帳號」。重驗使用 Identity 的交易內授權介面（3.1）。商家停用先提交時，等待中的設定更新在重驗時被拒，回 `ACCOUNT_DISABLED`，不產生異動（SAD 01〈安全設計〉：停用與寫入競爭由帳號列鎖排序）〔決定〕。
 
 | 情境 | 結果 | 出處 |
 | --- | --- | --- |
@@ -179,29 +188,29 @@ m 是 `serverNow` 捨去秒數後的分鐘數，等同「起始含、結束不�
 1. body 必須是 3.2.3 規定的停用格式，`confirmed` 為 true（SRS FR-004：不得預設同意）；否則回 `VALIDATION_ERROR`。
 2. 開啟交易，依 SAD 06 的共用鎖順序先取得全部前置鎖（SAD 02〈時段與停用協作〉）：
    1. `lockMerchantAccount`：鎖商家帳號；尚未建立商家帳號時回 false，之後略過帳號連動（決議 R-09）。
-   2. `lockMerchantForUpdate`：以互斥鎖鎖商家。此後不會有新訂單成立。
+   2. `lockMerchantForUpdate`：以互斥鎖鎖商家，取得商家目前的版本。此後不會有新訂單成立，也不會有新的商家帳號建立（建立商家帳號須先鎖商家並確認為 `ACTIVE`，決議 R-09）。若第 1 步回 false，此時再查一次商家帳號；若已存在（停用取鎖前剛建立完成），整筆回滾並重試，因為回頭鎖帳號會違反鎖順序〔決定〕。
    3. `OrderCommands.lockActiveOrdersForMerchant`：依 ID 一起鎖管理員與相關學生帳號，再依序鎖狀態操作結果、全部進行中訂單、時段、商品、按營業日庫存與保留，回傳鎖定後的訂單 ID／version。細節由 Orders 定義（G2）。
 3. `verifyActiveAdmin` 重驗管理員仍啟用，否則回 `ACCOUNT_DISABLED`。
-4. `verify` 以鎖定後的資料檢查 token 的簽章、期限、管理員、商家版本與訂單集合；任一不符回 `VERSION_CONFLICT`，`details.activeOrderCount` 放最新數量，請管理員重新預覽。不可沿用舊 token 擴大取消範圍。
+4. `verify` 以鎖定後的資料檢查 token 的簽章、期限、管理員、merchantId（須與請求路徑相同）、商家版本與訂單集合；任一不符回 `VERSION_CONFLICT`，`details.activeOrderCount` 放最新數量，請管理員重新預覽。不可沿用舊 token 擴大取消範圍。
 5. 商家已停用，回 `INVALID_MERCHANT_TRANSITION`。因為 token 先驗，成功後原封重送會在第 4 步回 `VERSION_CONFLICT`；重新預覽後再停用，才會走到這一步〔決定〕。
 6. 同一交易內寫入：
-   - 商家設為 `DISABLED`。
-   - 已有商家帳號時，`setMerchantAccountStatusInTransaction` 停用帳號、撤銷其全部 Session，並由 Identity 寫帳號的操作紀錄（SRS FR-026）。
-   - 逐筆以 `applyOrderCommand` 系統取消，原因「商家停用」，只使用已持有的鎖；Orders 負責資源釋回、事件與 Outbox（SRS FR-027）。
-   - `appendAuditEvent` 寫商家停用的操作紀錄。
-7. 全部成功才提交，回傳 `cancelledOrderCount`。任一步失敗，商家、帳號、訂單、操作紀錄與待投遞事件一併回滾。
+   - `setMerchantStatusInTransaction` 把商家設為 `DISABLED`，`expectedVersion` 用第 2 步鎖定時取得的版本。
+   - 已有商家帳號時，`setMerchantAccountStatusInTransaction` 停用帳號、撤銷其全部 Session，並由 Identity 寫帳號的操作紀錄，操作者為該管理員（SRS FR-026）。
+   - 逐筆以 `applyOrderCommand` 系統取消，原因「商家停用」，操作者為系統（SRS FR-027）。狀態操作識別由原因、訂單與觸發版本產生，和第 2 步預先鎖定的是同一組（SAD 06〈自動取消與商家停用協作〉）；只使用已持有的鎖；Orders 負責資源釋回、事件與 Outbox。
+   - `appendAuditEvent` 寫商家停用的操作紀錄，操作者為該管理員。
+7. 全部成功才提交，回傳 `cancelledOrderCount`。任一步失敗，或任一筆 `applyOrderCommand` 回傳非成功的結果，商家、帳號、訂單、操作紀錄與待投遞事件一併回滾〔決定〕。
 
 - **並行**：與同一訂單的狀態操作（例如接單）並行時，只有先成立的一方生效（沿用 FR-016）。接單先提交，停用取得鎖後讀到新版本，第 4 步回衝突；停用先鎖住，接單等停用提交後讀到已取消。
 - **規模**：受影響訂單多時須量測鎖時間；不得先回成功再留下未取消的訂單（SAD 06〈自動取消與商家停用協作〉）。
-- **回應遺失**：管理員以操作紀錄（`GET /admin/audit-events`）確認該次停用是否成立，不只看商家目前狀態，因為其間可能已有其他管理員恢復該商家〔決定〕。
+- **回應遺失**：以商家目前狀態，加上該商家最新的操作紀錄（`GET /admin/audit-events` 依對象篩選）判斷結果。刻意不提供逐筆對應原請求的查詢：同一位管理員在短時間內對同一商家反覆停用、恢復時，無法分辨是哪一次請求成立；這種情況很少見，加上對應識別要改 SAD 09、11，成本不划算〔決定〕。
 
 ### 流程 4：商家恢復
 
 `restoreMerchant`（SRS FR-004）：
 
-1. 開啟交易，依序 `lockMerchantAccount`、`lockMerchantForUpdate`、`verifyActiveAdmin`（鎖管理員帳號並重驗）。
+1. 開啟交易，依序 `lockMerchantAccount`、`lockMerchantForUpdate`、`verifyActiveAdmin`（鎖管理員帳號並重驗）。停用中的商家不能建立商家帳號（決議 R-09），所以恢復時沒有流程 3 第 2 步的帳號競爭。
 2. 以鎖定後的版本重驗 `expectedVersion`，不符回 `VERSION_CONFLICT`；版本相符但商家不是 `DISABLED`，回 `INVALID_MERCHANT_TRANSITION`。
-3. 同一交易內：`setMerchantStatusInTransaction` 設為 `ACTIVE`，同時暫停接單；已有商家帳號時恢復帳號，由 Identity 寫帳號的操作紀錄；`appendAuditEvent` 寫商家恢復的紀錄〔決定〕。
+3. 同一交易內：`setMerchantStatusInTransaction` 設為 `ACTIVE`，同時暫停接單；已有商家帳號時恢復帳號，由 Identity 寫帳號的操作紀錄；`appendAuditEvent` 寫商家恢復的紀錄；兩筆紀錄的操作者都是該管理員〔決定〕。
 4. 舊 Session 不恢復，商家人員須重新登入；已取消的訂單不復原；菜單、庫存、營業與時段設定保留（SRS FR-003、FR-004）。
 
 ## 3.2.3 元件介面
@@ -239,7 +248,15 @@ m 是 `serverNow` 捨去秒數後的分鐘數，等同「起始含、結束不�
 
 不符合任一格式，回 `VALIDATION_ERROR`。
 
-**商家欄位**〔決定〕：先 trim，再依 SAD 11 以 Unicode 碼點計字數。`name` 必填，1–50 字（比照商品名稱，決議 B-06）；`location`、`contact` 必填，1–100 字；`pickupInstructions` 選填，最多 200 字。
+**商家欄位**〔決定〕：先 trim，再依 SAD 11 以 Unicode 碼點計字數。
+
+| 欄位 | 長度 | POST | PATCH（編輯） |
+| --- | --- | --- | --- |
+| `name` | 1–50 字（比照商品名稱，決議 B-06） | 必填 | 選填；不可為 null |
+| `location`、`contact` | 1–100 字 | 必填 | 選填；不可為 null |
+| `pickupInstructions` | 最多 200 字 | 選填 | 選填；送 null 表示清空 |
+
+PATCH 缺漏的欄位不修改，至少要帶一個商家欄位（SAD 11〈輸入型別、錯誤與限流契約〉）。
 
 **營業設定**〔決定〕：
 
@@ -266,7 +283,8 @@ m 是 `serverNow` 捨去秒數後的分鐘數，等同「起始含、結束不�
 
 MerchantLifecycle 另外使用新增的外部介面，契約由 Identity、Orders 負責（圖 3.2-B）：
 
-- `AccountStatusPort`：`lockMerchantAccount`（回傳是否已有商家帳號）、`verifyActiveAdmin`、`setMerchantAccountStatusInTransaction`（同交易寫帳號的操作紀錄）。
+- `AccountStatusPort`：`lockMerchantAccount`（回傳是否已有商家帳號）、`verifyActiveAdmin`、`setMerchantAccountStatusInTransaction(tx, merchantId, status, actor)`（同交易寫帳號的操作紀錄，操作者為 `actor`）。
+- 修改營業設定與編輯商家時的交易內授權重驗，使用 Identity 的介面（3.1）。
 - `ActiveOrderReader.listActiveOrderVersions`（預覽用）、`OrderCommands.lockActiveOrdersForMerchant`（確認用）。
 
 ### 錯誤處理
@@ -281,7 +299,7 @@ MerchantLifecycle 另外使用新增的外部介面，契約由 Identity、Order
 | `VERSION_CONFLICT` | 409 | 版本不符；停用 token 不符或逾時，`details.activeOrderCount` 放最新數量 |
 | `INVALID_MERCHANT_TRANSITION` | 409 | 停用已停用的商家、恢復非停用中的商家〔決定〕 |
 | `MERCHANT_UNAVAILABLE` | 409 | 送單時不可接單，由 Orders 回傳；四種原因共用，原因只寫在 `message`，`retryable: false`〔決定〕 |
-| — | 503／500 | 結果可能不明；停用以操作紀錄確認，其他操作先重讀 |
+| — | 503／500 | 結果可能不明，先重讀；停用另查該商家最新的操作紀錄（3.2.2 流程 3） |
 
 ### 重複送出
 
@@ -317,7 +335,7 @@ PostgreSQL（交易、列鎖）、NestJS（Module 與 providers）；版本見�
 | 停用立即生效 | 同交易撤銷商家帳號全部 Session；恢復不復活舊 Session | SAD 01〈Session 效期與多裝置策略〉；D-08 |
 | 輸入驗證 | Boolean 只收 JSON true／false；日期時間須真實存在；拒絕未定義欄位與未知列舉 | SAD 11〈輸入型別、錯誤與限流契約〉 |
 | 文字欄位 | 參數化查詢寫入；當純文字處理，輸出時編碼，防 XSS | SAD 01〈安全設計〉；〔決定〕 |
-| 操作紀錄 | 商家的建立、編輯、停用、恢復與營業設定變更由本元件記錄；連動的帳號停用與恢復由 Identity 記錄；都在同一交易內 | SRS FR-026；SAD 09；〔決定〕 |
+| 操作紀錄 | 商家的建立、編輯、停用、恢復與營業設定變更由本元件記錄；連動的帳號停用與恢復由 Identity 記錄；都在同一交易內。操作者：管理員的操作與其連動的帳號異動記該管理員，營業設定記商家帳號，停用造成的訂單取消記系統 | SRS FR-026、FR-027；SAD 09；〔決定〕 |
 
 ## 3.2.5 介面安全設計
 
@@ -351,5 +369,5 @@ PostgreSQL（交易、列鎖）、NestJS（Module 與 providers）；版本見�
 
 | 需求 | 負責的設計 | 驗證方式 |
 | --- | --- | --- |
-| FR-004 商家基本資料管理 | `MerchantAdministration` 的商家查詢、建立、編輯；MerchantLifecycle 的預覽、停用、恢復；`canAcceptOrders` 拒絕停用中的商家 | (1) 建立後以 `getMerchant` 讀回：欄位一致、`ACTIVE`、暫停接單、`version` 1；編輯後讀回一致。缺必要欄位、名稱 51 字或只有空白，回 `VALIDATION_ERROR` 並指出欄位。(2) 待商家確認、製作中、可取餐各 1 張時預覽：顯示 3 張，無任何異動。(3) 停用不帶 `confirmed`，或混送名稱：回 `VALIDATION_ERROR`，商家仍啟用。(4) 確認停用：回 `cancelledOrderCount` 3；3 張轉為已取消、原因「商家停用」、操作者為系統、學生收到通知；待商家確認的訂單釋回庫存與容量，製作中與可取餐只釋回容量；商家帳號下一次請求被拒；新送單被拒；商家與帳號各有一筆操作紀錄。(5) 預覽後新增 1 張訂單再用舊 token：回 `VERSION_CONFLICT`、`details.activeOrderCount` 為 4，資料不變；token 逾時或由另一位管理員使用，結果相同。(6) 模擬第 3 張取消失敗：前 2 張取消、帳號停用、操作紀錄與待投遞事件全部回滾。(7) 停用與送單並行：停用提交後才開始驗證的送單不成立。(8) 停用與接單並行：只有先成立的一方生效。(9) 成功後原封重送：回 `VERSION_CONFLICT`；重新預覽後再停用：回 `INVALID_MERCHANT_TRANSITION`。(10) 尚未建立商家帳號時停用：商家停用成功，不報錯。(11) 恢復：須重新登入、暫停接單、已取消訂單未復原、設定保留；恢復啟用中的商家回 `INVALID_MERCHANT_TRANSITION`。（SRS AC-004、AC-027；SAD 13〈驗證策略與關鍵情境〉） |
-| FR-005 營業時間與接單控制 | `getBusinessSchedule`、`updateBusinessSchedule` 與 `validateSchedule`；`canAcceptOrders` 與 `evaluate` | 固定時間，區段 11:00–14:00：(1) 11:00:00、13:59:59 成功，14:00:00 被拒。(2) 13:59:59 到達、14:00:00 才取得商家鎖：被拒。(3) 15:00 被拒。(4) 例外休息日且接單開關開啟，被拒。(5) 暫停接單時被拒。(6) 學生開啟購物車後商家暫停接單，再送單被拒。(7) 重疊（11:00–14:00 與 13:00–15:00）、跨午夜（22:00–02:00）、`weekday` 為 `XYZ`、不存在的日期（2 月 30 日）回 `VALIDATION_ERROR`，原設定不變。(8) 結束 24:00 可儲存；相鄰區段 11:00–14:00 與 14:00–17:00 可儲存，14:00:00 送單成功。(9) 與 Resources 一起測：在相鄰區段 11:00–14:00、14:00–17:00 下，跨過 14:00 的 13:30–14:30 時段無法建立；營業時間從 11:00–14:00 縮成 11:00–13:00 後，12:30–13:30 時段在列出與保留時都不可選，已成立訂單的取餐時間不變（決議 R-08）。（SRS AC-005） |
+| FR-004 商家基本資料管理 | `MerchantAdministration` 的商家查詢、建立、編輯；MerchantLifecycle 的預覽、停用、恢復；`canAcceptOrders` 拒絕停用中的商家 | (1) POST 建立後以 `getMerchant` 讀回：欄位一致、`ACTIVE`、暫停接單、`version` 1；POST 缺 `location`、名稱 51 字或只有空白，回 `VALIDATION_ERROR` 並指出欄位。PATCH 只帶 `contact`：其他欄位不變；`pickupInstructions` 為 null：清空；`name` 為 null：回 `VALIDATION_ERROR`。(2) 待商家確認、製作中、可取餐各 1 張時預覽：顯示 3 張，無任何異動。(3) 停用不帶 `confirmed`，或混送名稱：回 `VALIDATION_ERROR`，商家仍啟用。(4) 確認停用：回 `cancelledOrderCount` 3；3 張轉為已取消、原因「商家停用」、操作者為系統、學生收到通知；待商家確認的訂單釋回庫存與容量，製作中與可取餐只釋回容量；商家帳號下一次請求被拒；新送單被拒；商家與帳號各有一筆操作紀錄，操作者為該管理員，訂單取消的操作者為系統。(5) 預覽後新增 1 張訂單再用舊 token：回 `VERSION_CONFLICT`、`details.activeOrderCount` 為 4，資料不變；token 逾時、由另一位管理員使用，或把 A 商家的 token 用在 B 商家（兩者版本相同、都沒有進行中訂單），結果相同。(6) 模擬第 3 張取消失敗：前 2 張取消、帳號停用、操作紀錄與待投遞事件全部回滾。(7) 停用與送單並行：停用提交後才開始驗證的送單不成立。(8) 停用與接單並行：只有先成立的一方生效。(9) 成功後原封重送：回 `VERSION_CONFLICT`；重新預覽後再停用：回 `INVALID_MERCHANT_TRANSITION`。(10) 尚未建立商家帳號時停用：商家停用成功，不報錯。停用與建立商家帳號並行：建立先提交時，停用重試後連同該帳號一起停用；停用先提交時，建立商家帳號被拒。(11) 恢復：須重新登入、暫停接單、已取消訂單未復原、設定保留；恢復啟用中的商家回 `INVALID_MERCHANT_TRANSITION`。（SRS AC-004、AC-027；SAD 13〈驗證策略與關鍵情境〉） |
+| FR-005 營業時間與接單控制 | `getBusinessSchedule`、`updateBusinessSchedule` 與 `validateSchedule`；`canAcceptOrders` 與 `evaluate` | **`canAcceptOrders`**（固定時間，區段 11:00–14:00）：(1) 11:00:00、13:59:59 可接單，14:00:00 回 `OUTSIDE_BUSINESS_HOURS`。(2) 例外休息日且接單開關開啟，回 `CLOSED_DATE`；暫停接單回 `NOT_ACCEPTING_ORDERS`。(3) 相鄰區段 11:00–14:00 與 14:00–17:00 時，14:00:00 可接單。**整單送單**（區段 11:00–17:00，選 15:00–15:30 時段，避開預訂截止）：(4) 11:00:00 成功，10:59:00 回 `MERCHANT_UNAVAILABLE`。(5) 10:59:59 到達、11:00:00 才取得商家鎖：成功（以取得鎖後的時間判斷）。(6) 學生開啟購物車後商家暫停接單，再送單回 `MERCHANT_UNAVAILABLE`。**儲存設定**：(7) 重疊（11:00–14:00 與 13:00–15:00）、跨午夜（22:00–02:00）、`weekday` 為 `XYZ`、不存在的日期（2 月 30 日）回 `VALIDATION_ERROR`，原設定不變。(8) 結束 24:00、相鄰區段 11:00–14:00 與 14:00–17:00 都可儲存。(9) 停用與設定更新並行：停用先提交時，設定更新回 `ACCOUNT_DISABLED`，設定不變。(10) 與 Resources 一起測：在相鄰區段 11:00–14:00、14:00–17:00 下，跨過 14:00 的 13:30–14:30 時段無法建立；營業時間從 11:00–14:00 縮成 11:00–13:00 後，12:30–13:30 時段在列出與保留時都不可選，已成立訂單的取餐時間不變（決議 R-08）。（SRS AC-005） |

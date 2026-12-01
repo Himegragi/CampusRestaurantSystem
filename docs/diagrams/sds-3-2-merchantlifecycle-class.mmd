@@ -20,6 +20,10 @@ classDiagram
 %% 決定（2026-12-01）：停用已停用的商家、恢復非停用中的商家，回新增的 INVALID_MERCHANT_TRANSITION／409；重複送出因版本不符仍回 VERSION_CONFLICT
 %% 決定（2026-12-01，第 1 輪審查 C2）：停用先驗 token 再檢查狀態，恢復先驗 expectedVersion 再檢查狀態；所以成功後原封重送回 VERSION_CONFLICT，重新預覽後再停用已停用的商家才回 INVALID_MERCHANT_TRANSITION
 %% 決定（2026-12-01，決議 R-09）：商家帳號尚未建立時，lockMerchantAccount 回 false，停用與恢復略過帳號連動
+%% 決定（2026-12-01，第 2 輪審查 C1、決議 R-09）：建立商家帳號須先以共享鎖鎖商家並確認為 ACTIVE，停用中的商家不能建立帳號；停用取得商家鎖後，若第一步回 false 就再查一次帳號，已存在則整筆回滾並重試
+%% 決定（2026-12-01，第 2 輪審查 C4）：setMerchantStatusInTransaction 的 expectedVersion 用 lockMerchantForUpdate 取得的版本；系統取消的狀態操作識別由原因、訂單、觸發版本產生，與 lockActiveOrdersForMerchant 預先鎖定的相同；任一筆 applyOrderCommand 回傳非成功結果就整筆回滾
+%% 決定（2026-12-01，第 2 輪審查 C8）：setMerchantAccountStatusInTransaction 帶 actor，帳號紀錄的操作者為該管理員；訂單取消的操作者為系統
+%% 決定（2026-12-01，第 2 輪審查 C2）：回應遺失時以商家目前狀態與該商家最新的操作紀錄判斷，不提供逐筆對應原請求的查詢
 %% 決定（2026-12-01，第 1 輪審查 C9）：帳號的停用與恢復由 Identity 在 setMerchantAccountStatusInTransaction 內同交易寫操作紀錄；商家的紀錄由 MerchantLifecycle 寫
 %% 決定（2026-12-01，第 1 輪審查 C6）：停用成功回 cancelledOrderCount；token 不符的 VERSION_CONFLICT 在錯誤的 details.activeOrderCount 放最新數量（SAD 11 待補 details，G6）
 %% 決定（2026-12-01）：confirmationToken 不存資料庫，以 HMAC-SHA256 與伺服器金鑰簽章，另綁定管理員 ID 與簽發時間，有效 10 分鐘；逾時、簽章不符或其他管理員送出都視同不符，回 VERSION_CONFLICT；金鑰版本管理比照取餐碼（SAD 01）
@@ -62,7 +66,7 @@ namespace Identity {
     <<interface>>
     +lockMerchantAccount(tx, merchantId) boolean
     +verifyActiveAdmin(tx, actorId) void
-    +setMerchantAccountStatusInTransaction(tx, merchantId, status) void
+    +setMerchantAccountStatusInTransaction(tx, merchantId, status, actor) void
   }
 }
 
