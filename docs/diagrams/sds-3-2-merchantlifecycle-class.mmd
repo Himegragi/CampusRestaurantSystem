@@ -17,6 +17,9 @@ classDiagram
 %% 決定（2026-12-01）：Orders 新增只讀的 ActiveOrderReader.listActiveOrderVersions；預覽時用它簽發 token，確認時取得全部鎖後再讀一次並與 token 比對
 %% 決定（2026-12-01）：Identity 新增 AccountStatusPort.setMerchantAccountStatusInTransaction；停用時同交易停用商家帳號並撤銷其全部 Session，恢復時只恢復帳號、不恢復舊 Session；changeAccountStatus 仍拒絕單獨停用商家帳號
 %% 決定（2026-12-01）：停用已停用的商家、恢復非停用中的商家，回新增的 INVALID_MERCHANT_TRANSITION／409；重複送出因版本不符仍回 VERSION_CONFLICT
+%% 決定（2026-12-01）：confirmationToken 不存資料庫，以 HMAC-SHA256 與伺服器金鑰簽章，另綁定管理員 ID 與簽發時間，有效 10 分鐘；逾時、簽章不符或其他管理員送出都視同不符，回 VERSION_CONFLICT；金鑰版本管理比照取餐碼（SAD 01）
+%% 決定（2026-12-01）：未帶 confirmed 或為 false 回 VALIDATION_ERROR／422；可重試的交易失敗由 DataAccess.withTransaction 最多重試 3 次，仍失敗回 503
+%% 決定（2026-12-01）：預覽以 MerchantStatusPort.getMerchantStatus 讀商家版本（不鎖定）；確認與恢復依 SAD 06 共用鎖順序呼叫 AccountStatusPort.lockMerchantAccount → MerchantStatusPort.lockMerchantForUpdate → AccountStatusPort.verifyActiveAdmin，訂單及之後的鎖由 Orders 在 applyOrderCommand 內取得
 %% 待同步：ActiveOrderReader 加入 Orders 類別圖（G2）；AccountStatusPort 加入 Identity 類別圖（G3）；SAD 11 補 INVALID_MERCHANT_TRANSITION（G6）
 direction TB
 
@@ -35,14 +38,16 @@ namespace Lifecycle {
   }
   class ConfirmationTokenIssuer {
     <<internal>>
-    ~issue(merchantId, merchantVersion, affectedOrders) ConfirmationToken
-    ~verify(token, merchantId, merchantVersion, affectedOrders) boolean
+    ~issue(actorId, merchantId, merchantVersion, affectedOrders, issuedAt) ConfirmationToken
+    ~verify(token, actorId, merchantId, merchantVersion, affectedOrders, now) boolean
   }
 }
 
 namespace Merchant {
   class MerchantStatusPort {
     <<interface>>
+    +getMerchantStatus(tx, merchantId) MerchantView
+    +lockMerchantForUpdate(tx, merchantId) MerchantView
     +setMerchantStatusInTransaction(tx, merchantId, status, expectedVersion) MerchantView
   }
 }
@@ -50,6 +55,8 @@ namespace Merchant {
 namespace Identity {
   class AccountStatusPort {
     <<interface>>
+    +lockMerchantAccount(tx, merchantId) void
+    +verifyActiveAdmin(tx, actorId) void
     +setMerchantAccountStatusInTransaction(tx, merchantId, status) void
   }
 }

@@ -19,7 +19,9 @@ classDiagram
 %% 決定（2026-12-01）：updateBusinessSchedule 的 expectedVersion 對應 merchant.version，營業設定不另設版本（SAD 10）
 %% 決定（2026-12-01）：BusinessSection 以 startMinute／endMinute（當日第幾分鐘，0～1440，start < end）表示，存在 weekly_hours 欄；1440 即 24:00（SAD 02、FR-005）
 %% 決定（2026-12-01）：保留 Resources → Merchant 依賴（FR-006、SAD 05），getBusinessSections 帶 tx，與 G1 一起定案
-%% 待同步：Resources 類別圖的 getBusinessSections 補 tx（G1）；SAD 圖 3 補 Resources → Merchant（G6）
+%% 決定（2026-12-01）：學生的 GET /merchants 由 MerchantDirectoryReader.listPublicMerchants 提供；不列出 DISABLED 商家，接單狀態以 BusinessScheduleRules.evaluate 計算（SAD 10 營業判定集中處理）
+%% 決定（2026-12-01，決議 R-08）：相鄰區段（前一段 endMinute 等於後一段 startMinute）不算重疊；營業設定變更不檢查既有時段，Resources 列出與保留時段時以 getBusinessSections 重新檢查
+%% 待同步：Resources 類別圖的 getBusinessSections 補 tx（G1）；SAD 圖 3 補 Resources → Merchant、SAD 11 註明 GET /merchants 的負責模組（G6）
 direction TB
 
 namespace Callers {
@@ -54,7 +56,13 @@ namespace Merchant {
   }
   class MerchantStatusPort {
     <<interface>>
+    +getMerchantStatus(tx, merchantId) MerchantView
+    +lockMerchantForUpdate(tx, merchantId) MerchantView
     +setMerchantStatusInTransaction(tx, merchantId, status, expectedVersion) MerchantView
+  }
+  class MerchantDirectoryReader {
+    <<interface>>
+    +listPublicMerchants(serverNow) PublicMerchantView[]
   }
   class MerchantService {
     <<internal>>
@@ -116,6 +124,7 @@ namespace Infrastructure {
 }
 
 MerchantController ..> MerchantAdministration : 管理員維護商家、商家人員設定營業
+MerchantController ..> MerchantDirectoryReader : 學生瀏覽商家清單（只讀）
 Orders ..> BusinessPolicyReader : 送單時判斷可否接單（只讀）
 Resources ..> BusinessScheduleReader : 時段須落在營業區段內
 MerchantLifecycle ..> MerchantStatusPort : 停用與恢復（見圖 3.2-B）
@@ -124,6 +133,7 @@ MerchantService ..|> MerchantAdministration
 MerchantService ..|> BusinessPolicyReader
 MerchantService ..|> BusinessScheduleReader
 MerchantService ..|> MerchantStatusPort
+MerchantService ..|> MerchantDirectoryReader
 MerchantService --> BusinessScheduleRules
 
 MerchantService ..> MerchantEntity
