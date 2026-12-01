@@ -11,7 +11,7 @@ classDiagram
 %% 回答的問題：誰可以呼叫 Resources、Resources 內部怎麼分工
 %% 不變式寫在 SDS 3.5.1 本文：可用量 >= 0（FR-009）、占用 <= 容量（FR-006）、每份保留只轉移一次（FR-018）
 %% 待確認：consumeOrderResources 對應 SAD 00 的 consume，SAD 05 函式契約表尚未列出
-%% 待確認：時段須落在營業區段內（FR-005、FR-006），SAD 圖 3 尚未畫出 Resources → Merchant 的依賴
+%% 決定（2026-12-01）：保留 Resources → Merchant 依賴，時段須落在營業區段內（FR-006、SAD 05）；getBusinessSections 帶 tx，例外休息日回空清單；營業設定變更後，列出與保留時段時重新檢查（決議 R-08）。見圖 3.2-A 註解；SAD 圖 3 尚未畫出此依賴（G6）
 direction TB
 
 namespace Callers {
@@ -139,7 +139,7 @@ namespace Infrastructure {
 namespace Merchant {
   class BusinessScheduleReader {
     <<interface>>
-    +getBusinessSections(merchantId, date) BusinessSection[]
+    +getBusinessSections(tx, merchantId, date) BusinessSection[]
   }
 }
 
