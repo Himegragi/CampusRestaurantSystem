@@ -26,6 +26,7 @@ classDiagram
 %% 決定（2026-12-01）：送單的 serverNow 在 Orders 取得商家共享鎖之後取樣（FR-005「建立訂單時」）
 %% 決定（2026-12-01，第 2 輪審查 C3）：寫入時在交易內重驗操作者：updateBusinessSchedule 為鎖商家帳號並重驗 → 鎖商家 → 驗版本；updateMerchant 為鎖商家 → 鎖管理員帳號並重驗 → 驗版本；重驗使用 Identity 的交易內授權介面（3.1）
 %% 決定（2026-12-01，第 2 輪審查 C7）：PATCH 缺漏的欄位不修改，至少帶一個商家欄位；name、location、contact 不可為 null，pickupInstructions 送 null 表示清空（SAD 11）
+%% 決定（2026-12-01，第 3 輪審查 C4、C5）：updateBusinessSchedule 為 PUT 整份取代，四個欄位必填，空陣列表示清空；listMerchants 回 MerchantPage {items, nextCursor}，依 created_at、id 排序，limit 預設 20、上限 100
 %% 待同步：SAD 圖 3 補 Resources → Merchant、SAD 10 補商家欄位、SAD 11 補 GET /merchants 負責模組與三個管理讀取端點（G6）
 direction TB
 
@@ -47,7 +48,7 @@ namespace Callers {
 namespace Merchant {
   class MerchantAdministration {
     <<interface>>
-    +listMerchants(actor, cursor) MerchantView[]
+    +listMerchants(actor, cursor, limit) MerchantPage
     +getMerchant(actor, merchantId) MerchantView
     +createMerchant(actor, cmd) MerchantView
     +updateMerchant(actor, cmd) MerchantView
