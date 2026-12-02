@@ -36,7 +36,7 @@
 | G4 | 把〈圖檔規劃〉列出的 14 張 SAD Mermaid 圖抽成 `.mmd` 檔 | — | ✅ | 對照 [SDS 索引〈圖檔規劃〉](./SDS.md#圖檔規劃) |
 | G5 | 2.1 架構圖 `architecture-modules.mmd`：以抽出的 SAD 圖 3 為基礎調整 | — | 🟡 | 元件與依賴方向和 2.1 本文一致 |
 | G6 👤 | 決定是否把 G1 發現的缺口補回 SAD | G1 | ⬜ | SAD 和 SDS 一致 |
-| G7 | 同步 3.2 類別圖的決定（2026-12-01）：Resources 類別圖 `getBusinessSections` 補 `tx`、Orders 類別圖加 `ActiveOrderReader`、Identity 類別圖加 `AccountStatusPort`；SAD 圖 3 補 Resources → Merchant、SAD 11 補 `INVALID_MERCHANT_TRANSITION` 交給 G6 決定 | G1、G2 | ⬜ | 各類別圖與 [3.2-A](./diagrams/sds-3-2-merchant-class.mmd)、[3.2-B](./diagrams/sds-3-2-merchantlifecycle-class.mmd) 一致 |
+| G7 | 同步 3.2 類別圖的決定（2026-12-01）：Resources 類別圖 `getBusinessSections` 補 `tx`、Orders 類別圖加 `ActiveOrderReader`、Identity 類別圖加 `AccountStatusPort`；SAD 圖 3 補 Resources → Merchant、SAD 11 補 `INVALID_MERCHANT_TRANSITION` 交給 G6 決定 | G1、G2 | 🟡 | 各類別圖與 [3.2-A](./diagrams/sds-3-2-merchant-class.mmd)、[3.2-B](./diagrams/sds-3-2-merchantlifecycle-class.mmd) 一致 |
 | G8 | 畫商家停用循序圖 [`merchant-disable.mmd`](./diagrams/merchant-disable.mmd)（圖 3.2-D） | — | 🟡 | 預覽、確認、重驗與衝突分支和 3.2.2 一致 |
 
 繪圖規則見 [diagrams/README.md](./diagrams/README.md)。
@@ -57,7 +57,7 @@
 | R3 ★ | 實作 1 則接受的修改：TypeScript 骨架加單元測試並執行；鎖定 SOUP 版本 | R2 | ⬜ | 測試通過 |
 | R4 ★ | 把接受的修改同步到類別圖和 SDS 本文 | R2 | ⬜ | 圖文一致 |
 | R5 | 撰寫 `check_sds.py`（L2 機械檢查） | — | ✅ | 能檢查需求對應、術語、圖檔、待填標記 |
-| R6 👤 | 每個元件跑一致性審查，並依風險取得人工核准 | W1、R5 | ⬜ | 有 `merged.md`，高風險元件 2 人核准 |
+| R6 👤 | 每個元件跑一致性審查，並依風險取得人工核准 | W1、R5 | 🟡 | 有 `merged.md`，高風險元件 2 人核准 |
 
 審查標準與 prompt 產生方式見 [REVIEW.md](../REVIEW.md)。
 
