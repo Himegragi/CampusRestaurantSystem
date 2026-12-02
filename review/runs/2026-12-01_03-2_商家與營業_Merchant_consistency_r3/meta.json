@@ -1,0 +1,19 @@
+{
+  "note": "第 3 輪 prompt 未以 build_review_prompt.py 存檔，本 meta.json 於 2026-12-01 事後補建",
+  "type": "consistency",
+  "round": 3,
+  "commit": "93aba44",
+  "since": "abd0214",
+  "files": [
+    {
+      "role": "target",
+      "path": "docs/SDS/03-2_商家與營業_Merchant.md"
+    }
+  ],
+  "expected_outputs": [
+    "claude.md",
+    "codex.md",
+    "antigravity.md",
+    "merged.md"
+  ]
+}
