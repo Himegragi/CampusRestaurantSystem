@@ -1,0 +1,26 @@
+---
+title: "狀態操作檢查與提交"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+flowchart TD
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 14〉；由 scripts/extract_sad_diagrams.py 抽出
+  A["applyOrderCommand<br/>使用者狀態操作或受控系統狀態操作"] --> AUTH["依共用順序取鎖<br/>重新驗證操作者及訂單範圍"]
+  AUTH --> VALID{"有權操作？"}
+  VALID -->|否| DENY["拒絕，結束交易"]
+  VALID -->|是| OLD{"識別已有紀錄？"}
+  OLD -->|是| EXP{"詳細結果已過期？"}
+  EXP -->|是| EXPIRED["410 COMMAND_EXPIRED，不再執行"]
+  EXP -->|否| MATCH{"action 與輸入相同？"}
+  MATCH -->|否| CONFLICT["COMMAND_ID_REUSED"]
+  MATCH -->|是| REPLAY["回原結果，不再增加錯碼次數或事件"]
+  OLD -->|否| DUE{"新接單且仍待商家確認<br/>已達時段結束？"}
+  DUE -->|是| TIMEOUT["執行具穩定識別的 SYSTEM 取消<br/>提交取消、資源及事件；接單回拒絕"]
+  DUE -->|否| RULE["檢查版本、轉換、原因與跨日限制<br/>截止時間或核碼與交付條件"]
+  RULE --> PASS{"通過？"}
+  PASS -->|否| FAIL["不改訂單<br/>保存應留的錯碼計數、失敗結果與操作紀錄"]
+  PASS -->|是| EFFECT["依原狀態處理資源"]
+  EFFECT --> WRITE["更新狀態與版本<br/>事件、必要操作紀錄、Outbox、狀態操作結果"]
+  WRITE --> COMMIT["一致提交，確認後回成功"]

@@ -8,7 +8,7 @@
 
    ```bash
    python scripts/build_review_prompt.py consistency docs/SDS/03-5_庫存與時段_Resources.md
-   python scripts/build_review_prompt.py design docs/SDS/03-5_庫存與時段_Resources.md --context docs/diagrams/sds-3-5-resources-class.puml
+   python scripts/build_review_prompt.py design docs/SDS/03-5_庫存與時段_Resources.md --context docs/diagrams/sds-3-5-resources-class.mmd
    ```
 
 2. 把 `review/runs/<資料夾>/prompt.md` 原封不動交給各工具，完整輸出分別存成同一資料夾的 `claude.md`、`codex.md`、`antigravity.md`，檔案開頭註明工具與模型名稱。Antigravity 請選 Gemini 模型，才算獨立的審查者。

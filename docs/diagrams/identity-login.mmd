@@ -1,0 +1,39 @@
+---
+title: "登入與一次性驗證"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+sequenceDiagram
+%% 來源：docs/SAD/01_身分與帳號_Identity.md〈圖 10〉；由 scripts/extract_sad_diagrams.py 抽出
+  autonumber
+  actor User as 使用者
+  participant UI as 登入畫面
+  participant Auth as Identity
+  participant DB as 共用驗證與帳號資料
+  participant Mail as 郵件服務
+  User->>UI: 輸入可收信信箱
+  UI->>Auth: requestEmailVerification(email)
+  Auth->>DB: 原子檢查配額、更新最新世代、保存 challenge
+  alt 格式不符或超過限制
+    Auth-->>UI: VALIDATION_ERROR 或 RATE_LIMITED
+  else 可寄送
+    Auth->>Mail: 寄送六位一次性碼
+    alt 寄送失敗
+      Auth->>DB: 作廢本次 challenge
+      Auth-->>UI: DEPENDENCY_UNAVAILABLE
+    else 寄送受理
+      Auth-->>UI: challengeId 與十分鐘到期時間
+      User->>UI: 輸入驗證碼
+      UI->>Auth: verifyEmailAndLogin(challengeId, proof)
+      Auth->>DB: 鎖 challenge 與帳號，重驗世代、次數與效期
+      alt 錯碼、失效或帳號停用
+        Auth->>DB: 保存必要錯誤計數，不建立 Session
+        Auth-->>UI: 拒絕與重新操作指引
+      else 可登入
+        Auth->>DB: 同交易消耗 challenge、必要時建立學生、建立 Session
+        Auth-->>UI: 目前角色與 Session Cookie
+      end
+    end
+  end

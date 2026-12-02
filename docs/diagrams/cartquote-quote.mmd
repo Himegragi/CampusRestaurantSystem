@@ -1,0 +1,25 @@
+---
+title: "購物車至價格確認"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+flowchart TD
+%% 來源：docs/SAD/04_購物車與報價_CartQuote.md〈圖 12〉；由 scripts/extract_sad_diagrams.py 抽出
+  A["選擇商品與數量"] --> V{"商品與份數合法？"}
+  V -->|否| FIX["保留舊購物車，提示修正"]
+  V -->|是| STORE{"與現有商家不同？"}
+  STORE -->|是| CONFIRM{"明確確認切換？"}
+  CONFIRM -->|否| KEEP["保留原商家及內容"]
+  CONFIRM -->|是| REPLACE["原子替換商家與已驗證明細"]
+  STORE -->|否| UPDATE["新增或調整 lineId 明細"]
+  REPLACE --> CALC["calculatePrice，以伺服器價格計算"]
+  UPDATE --> CALC
+  CALC --> QUOTE["quoteOrder，顯示逐行內容與價格差異"]
+  QUOTE --> ACCEPT{"學生確認內容？"}
+  ACCEPT -->|否| KEEP
+  ACCEPT -->|是| CREATE["createOrder，再驗供應與確認內容"]
+  CREATE --> SAME{"實際明細與確認內容相同？"}
+  SAME -->|否| QUOTE
+  SAME -->|是| TX["進入建單交易，才保留資源"]

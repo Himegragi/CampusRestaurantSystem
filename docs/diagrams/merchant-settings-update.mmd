@@ -1,0 +1,20 @@
+---
+title: "管理設定的共通更新"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+flowchart TD
+%% 來源：docs/SAD/02_商家與營業_Merchant.md〈圖 11〉；由 scripts/extract_sad_diagrams.py 抽出
+  A["管理畫面提交 input 與 expectedVersion"] --> B{"目前角色與資料歸屬合法？"}
+  B -->|否| E["拒絕，不修改設定"]
+  B -->|是| C{"格式與該功能業務條件合法？"}
+  C -->|否| E2["VALIDATION_ERROR，標示欄位"]
+  C -->|是| D{"是否停用或恢復商家？"}
+  D -->|是| SPECIAL["依專用工作流程<br/>停用須二次確認、連動帳號與系統取消"]
+  D -->|否| TX["BEGIN，按共用順序鎖資料<br/>重新檢查版本與限制"]
+  TX --> V{"條件仍成立？"}
+  V -->|否| R["回滾，回衝突或業務錯誤"]
+  V -->|是| W["儲存本次設定與必要操作紀錄"]
+  W --> COMMIT["COMMIT，確認成功才更新畫面"]

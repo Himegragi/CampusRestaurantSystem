@@ -28,9 +28,10 @@
 ### 圖 3.7-A 類別圖
 
 <!--
-圖檔：docs/diagrams/sds-3-7-notifications-class.puml（待建立）
+圖檔：docs/diagrams/sds-3-7-notifications-class.mmd（待建立）
 畫到類別層級：公開類別與方法、內部協作類別、依賴的介面。SAD 10 的圖 4、圖 5 是資料實體，不能直接代替。
 HW5 Part B 會把這張圖（文字版）交給 AI 審查。
+畫好後，把下方【待填】換成獨立一行的連結：`[圖 3.7-A Notifications 類別圖](../diagrams/sds-3-7-notifications-class.mmd)`
 -->
 
 【待填】
@@ -40,7 +41,7 @@ HW5 Part B 會把這張圖（文字版）交給 AI 審查。
 <!--
 要寫：主要流程的循序圖或狀態圖，以及文字說明；必須包含失敗路徑、逾時與並行競爭。
 可沿用的圖：圖 9 通知投遞循序圖；§Transactional Outbox；§到期處理與恢復方向（../SAD/07_通知與工作台_Notifications.md）
-沿用時把 Mermaid 抽成 docs/diagrams/ 底下的獨立 .mmd 檔，本文放產生的圖片。
+SAD 的圖已抽成 docs/diagrams/*.mmd；本文用獨立一行的連結引用，例如 `[圖 3.x-B 標題](../diagrams/x.mmd)`。
 -->
 
 【待填】

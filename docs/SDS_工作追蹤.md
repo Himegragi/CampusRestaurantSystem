@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- |
 | P1 | 開新分支，commit 目前成果並合併到 main | — | ✅ | 組員都能從 main 開始工作 |
 | P2 👤 | 在 [SDS 索引](./SDS.md) 的分工表填上負責人 | P1 | ⬜ | 每列都有負責人 |
-| P3 👤 | 每位組員準備 PlantUML（V1.2024.6 以上），產生 Resources 範例圖 | — | 🟡 | ELK 版面能正確產生圖片 |
+| P3 👤 | 每位組員準備 PlantUML（V1.2024.6 以上），產生 Resources 範例圖 | — | ✅ | ELK 版面能正確產生圖片 |
 | P4 | 封面參考文件 R2 改成 SRS 修訂 7 | — | ✅ | 版本與 SRS 一致 |
 
 ## 2. 設計決策
@@ -30,11 +30,11 @@
 
 | # | 工作 | 依賴 | 狀態 | 完成條件 |
 | --- | --- | --- | --- | --- |
-| G1 ★ 👤 | [Resources 類別圖](./diagrams/sds-3-5-resources-class.puml)定稿，處理兩個待確認的地方（`consume` 函式、Resources → Merchant 依賴） | P3 | 🟡 | 負責人確認 |
-| G2 ★ | 畫 Orders 類別圖 | — | ⬜ | `.puml` 能產生圖片 |
+| G1 ★ 👤 | [Resources 類別圖](./diagrams/sds-3-5-resources-class.mmd)定稿，處理兩個待確認的地方（`consume` 函式、Resources → Merchant 依賴） | P3 | 🟡 | 負責人確認 |
+| G2 ★ | 畫 Orders 類別圖 | — | ⬜ | `.mmd` 在 GitHub 上能正確顯示 |
 | G3 | 畫其他 7 個元件的類別圖 | — | ⬜ | 每個元件都有類別圖 |
-| G4 | 把〈圖檔規劃〉列出的 13 張 SAD Mermaid 圖抽成 `.mmd` 檔 | — | ⬜ | 對照 [SDS 索引〈圖檔規劃〉](./SDS.md#圖檔規劃) |
-| G5 | 畫 2.1 架構圖 `architecture-modules.puml` | — | ⬜ | 用元件圖或套件圖 |
+| G4 | 把〈圖檔規劃〉列出的 14 張 SAD Mermaid 圖抽成 `.mmd` 檔 | — | ✅ | 對照 [SDS 索引〈圖檔規劃〉](./SDS.md#圖檔規劃) |
+| G5 | 2.1 架構圖 `architecture-modules.mmd`：以抽出的 SAD 圖 3 為基礎調整 | — | 🟡 | 元件與依賴方向和 2.1 本文一致 |
 | G6 👤 | 決定是否把 G1 發現的缺口補回 SAD | G1 | ⬜ | SAD 和 SDS 一致 |
 
 繪圖規則見 [diagrams/README.md](./diagrams/README.md)。
@@ -54,7 +54,7 @@
 | R2 ★ 👤 | 團隊逐則決定接受或拒絕，填進[附錄 A](./SDS/06_附錄.md) | R1 | ⬜ | 至少 8 則，接受和拒絕各至少 2 則，每則都有理由 |
 | R3 ★ | 實作 1 則接受的修改：TypeScript 骨架加單元測試並執行；鎖定 SOUP 版本 | R2 | ⬜ | 測試通過 |
 | R4 ★ | 把接受的修改同步到類別圖和 SDS 本文 | R2 | ⬜ | 圖文一致 |
-| R5 | 撰寫 `check_sds.py`（L2 機械檢查） | — | ⬜ | 能檢查需求對應、術語、圖檔、待填標記 |
+| R5 | 撰寫 `check_sds.py`（L2 機械檢查） | — | ✅ | 能檢查需求對應、術語、圖檔、待填標記 |
 | R6 👤 | 每個元件跑一致性審查，並依風險取得人工核准 | W1、R5 | ⬜ | 有 `merged.md`，高風險元件 2 人核准 |
 
 審查標準與 prompt 產生方式見 [REVIEW.md](../REVIEW.md)。
@@ -64,5 +64,5 @@
 | # | 工作 | 依賴 | 狀態 | 完成條件 |
 | --- | --- | --- | --- | --- |
 | F1 | 清除所有 `【待填】`，不適用的章節都寫「N/A：理由」 | W1、W2 | ⬜ | 搜尋結果為 0 |
-| F2 ★ | 建立 Markdown → Word 的轉檔流程 | P3 | ⬜ | Word 有圖片、看不到 HTML 註解 |
+| F2 ★ | 建立 Markdown → Word 的轉檔流程 | P3 | ✅ | Word 有圖片、看不到 HTML 註解 |
 | F3 👤 | 最終一致性審查，打上 git tag | F1、R4 | ⬜ | 有 `sds-v1.0` tag |

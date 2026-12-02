@@ -30,7 +30,7 @@ COVER = SDS_DIR / "00_封面與簡介.md"
 DECISIONS = SDS_DIR / "02_設計決策與理由.md"
 APPENDIX = SDS_DIR / "06_附錄.md"
 CHECK_SCRIPT = ROOT / "scripts" / "check_sds.py"
-ARCHITECTURE_DIAGRAM = DIAGRAMS / "architecture-modules.puml"
+ARCHITECTURE_DIAGRAM = DIAGRAMS / "architecture-modules.mmd"
 
 TOOL_OUTPUTS = ("claude.md", "codex.md", "antigravity.md")
 PLACEHOLDERS = ("【待填】", "【待確認】", "【待鎖定】")
@@ -122,7 +122,7 @@ def components() -> Iterator[tuple[int, str, Path]]:
 
 
 def class_diagram(number: int, name: str) -> Path:
-    return DIAGRAMS / f"sds-3-{number}-{name.lower()}-class.puml"
+    return DIAGRAMS / f"sds-3-{number}-{name.lower()}-class.mmd"
 
 
 def component_path(name: str) -> Path | None:

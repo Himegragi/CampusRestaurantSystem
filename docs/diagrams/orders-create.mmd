@@ -1,0 +1,38 @@
+---
+title: "建立訂單交易"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+sequenceDiagram
+%% 來源：docs/SAD/06_訂單與交易_Orders.md〈圖 8〉；由 scripts/extract_sad_diagrams.py 抽出
+  autonumber
+  participant UI as 送單畫面
+  participant Orders as Orders
+  participant DB as PostgreSQL
+  Orders->>DB: BEGIN，先鎖商家與學生，再鎖 submission 核對領取憑證
+  Orders->>DB: 取消該學生已達時段結束時間的待商家確認訂單
+  Orders->>DB: SAVEPOINT businessWork
+  Orders->>DB: 鎖時段、商品與當日庫存
+  Orders->>Orders: 重驗授權、三張上限、供應、確認內容與時段
+  Orders->>DB: 僅在驗證通過時原子保留庫存與容量
+  alt 條件成立且所有資源保留成功
+    Orders->>DB: 建立訂單、快照、取餐碼與保留紀錄
+    Orders->>DB: 寫入成立事件與 submission 成功
+    Orders->>DB: COMMIT
+    alt 提交成功已確認
+      DB-->>Orders: 提交成功
+      Orders-->>UI: 201 PENDING_ACCEPTANCE 與 orderId
+    else 提交結果未知或回應遺失
+      Orders-->>UI: 結果待確認，沿原 key 查詢
+    end
+  else 已知業務拒絕或資源不足
+    Orders->>DB: ROLLBACK TO SAVEPOINT businessWork
+    Orders->>DB: 保存已知失敗結果並 COMMIT
+    Orders-->>UI: 業務錯誤，保留購物車
+  else 暫時故障或結果不明
+    Orders->>DB: 回滾可確認未提交的交易
+    Orders-->>UI: 沿原 key 查詢或等待排他恢復
+  end
+  Note over Orders,DB: 訂單、資源、快照及成功結果須一致提交

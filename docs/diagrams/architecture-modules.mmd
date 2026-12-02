@@ -1,0 +1,23 @@
+---
+title: "模組依賴圖"
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+flowchart TB
+%% 來源：docs/SAD/00_系統架構與模組分工.md〈圖 3〉；由 scripts/extract_sad_diagrams.py 抽出
+  HTTP["HTTP Controller<br/>輸入驗證與路由"] --> Identity["Identity<br/>身分、角色與資料範圍"]
+  HTTP --> Orders["Orders<br/>建單、狀態操作、交易與去重"]
+  HTTP --> Query["AdministrationQuery<br/>授權查詢與營運統計"]
+  HTTP --> Lifecycle["MerchantLifecycle<br/>商家停用與恢復的交易協調"]
+  Lifecycle --> Merchant
+  Lifecycle --> Identity
+  Lifecycle --> Orders
+  Orders --> Merchant["Merchant<br/>營業與接單資格"]
+  Orders --> Quote["CartQuote<br/>報價與確認內容"]
+  Quote --> Catalog["Catalog<br/>商品資料版本"]
+  Orders --> Resources["Resources<br/>庫存及時段保留、耗用、釋回"]
+  Orders --> Audit["Audit<br/>同交易操作紀錄"]
+  Orders --> Outbox["Outbox<br/>同交易寫入待投遞事件"]
+  Outbox -.-> Notifications["Worker 與 Notifications<br/>提交後產生站內通知"]
