@@ -7,8 +7,8 @@
 | 文件名稱 | 校園點餐系統 軟體設計規格書（Software Design Specification）MVP 版 |
 | 版本 | v0.1（草稿） |
 | 日期 | 2026-12-02 |
-| 團隊 | 【待填】 |
-| 作者 | 【待填】 |
+| 團隊 | Sam 汪不小心腳踏兩條船 |
+| 作者 | effwe |
 | Git repo | https://github.com/Himegragi/CampusRestaurantSystem |
 
 This Template is the property of Cyrille Michaud. License terms: see http://blog.cm-dm.com/post/2011/11/04/License
@@ -29,6 +29,7 @@ This Template is the property of Cyrille Michaud. License terms: see http://blog
 | [R2] | `docs/SRS.md` | SRS v0.6 修訂 7，完整版需求；MVP 沿用其需求編號 |
 | [R3] | `docs/SAD.md` | SAD v0.6，完整版架構；本文件沿用其技術選型，但不含背景工作 |
 | [R4] | `CONTEXT.md` | 領域詞彙 |
+| [R5] | `mvp/審查紀錄.md` | 設計審查的意見、決定與 AI 完整輸出 |
 
 #### 1.2.2 標準參考文件
 
@@ -750,31 +751,7 @@ sequenceDiagram
 | FR-010 | 訂單快照成立後不變 | Orders | 快照欄位存在 `order_items`，沒有任何修改介面 |
 | FR-002 | 角色與資料歸屬 | Identity、全部 | `AuthGuard` 檢查角色；歸屬寫在 SQL 條件中 |
 
-## 附錄 A 設計審查紀錄
-
-<!-- HW5 Part B：至少 8 則，接受與拒絕各至少 2 則；至少 1 則接受的修改已實作，並附上跑過的單元測試。做法見 mvp/審查.md。 -->
-
-編號 C 開頭的是 2026-12-02 的自我審查（一致性與正確性），不計入 HW5 Part B；P 開頭的是設計原則審查。「決定」欄的括號標出決定者：AI 依決議 M-02 決定細節，範圍增減由專案負責人決定。
-
-| # | AI 建議 | 原則 | 決定 | 理由 | 證據 |
-| --- | --- | --- | --- | --- | --- |
-| C1 | 同一識別同時送出、只剩最後 1 份時，後到的請求會回傳「可用量不足」，但訂單其實已經成立 | 正確性（FR-015） | 接受（AI） | 學生會以為送單失敗；改成失敗或衝突後用同一識別再查詢 | 3.3.2 第 5 步、圖 3.3-C |
-| C2 | 訂單回應中的商家名稱要讀 Menu 的 `merchants` 表，違反 DD-1 | 資訊隱藏、低耦合 | 接受（AI） | 改成送單時保存商家名稱快照，Orders 不必讀其他元件的資料表 | `orders.merchant_name`、圖 3.2-A |
-| C3 | 3.1.4「10 分鐘內最多猜 5 次」不成立：重寄沒有限制，可以重寄後再猜 | 正確性（安全） | 接受（專案負責人） | 加回 60 秒重寄限制（決議 M-03），並如實寫出剩餘風險 | 需求 FR-001；3.1.2、3.1.4 |
-| C4 | 管理員沒有介面可以查看已建立的帳號 | 完整性（FR-002） | 接受（AI） | 管理員需要知道哪個商家已經有帳號 | `GET /admin/accounts`、圖 3.1-A |
-| C5 | 小問題 5 則：外鍵例外未說明；商品維護混寫管理員與商家的權限；`listed` 預設值與可用量上限未定；R3 未註明不含背景工作；FR-002 驗收用語模糊 | 一致性 | 接受（AI） | 讓實作與驗收不必猜測 | 2.1、3.1.2、3.2.2、3.2.4、1.2.1；需求 FR-002 |
-| P1 | 【待填】 | 【待填】 | 接受／拒絕 | 【待填】 | 【待填】 |
-
-**已實作的修改與測試**：【待填】
-
-## 附錄 B 審查 prompt 與 AI 完整輸出
-
-| 審查 | 日期 | commit | 工具與模型 | 檔案 |
-| --- | --- | --- | --- | --- |
-| 自我審查（一致性與正確性） | 2026-12-02 | `5d4ed52` | Claude Code（Claude Opus 5.5） | `mvp/review/2026-12-02_self-review/claude-code.md` |
-| 設計原則審查 | 【待填】 | 【待填】 | 【待填】 | `mvp/review/【待填】` |
-
-## 附錄 C 圖目錄
+## 附錄 圖目錄
 
 圖都以 Mermaid 程式碼內嵌在本文中，隨本檔 commit 到 Git；轉成 Word 時才產生成圖片。
 

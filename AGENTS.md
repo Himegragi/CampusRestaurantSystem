@@ -26,4 +26,4 @@
 
 - 修改 `mvp/` 後、commit 前，執行 `python scripts/check_mvp.py`，有錯誤要先修正。
 - 完成 [mvp/工作清單.md](mvp/工作清單.md) 的項目時，在同一個 commit 更新「狀態」欄。AI 只能把狀態改成 🟡，或把沒有 👤 標記的項目改成 ✅；標 👤 的項目只有人能改成 ✅。
-- 審查 SDS 時，用 [mvp/審查.md](mvp/審查.md) 的 prompt。
+- 審查 SDS 時，用 [mvp/審查.md](mvp/審查.md) 的 prompt；意見與決定記在 [mvp/審查紀錄.md](mvp/審查紀錄.md)，不放進 SDS；只記重要、中等與需要人決定的意見，小問題留在完整輸出。
