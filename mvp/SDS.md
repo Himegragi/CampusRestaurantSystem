@@ -771,7 +771,7 @@ sequenceDiagram
 
 | 審查 | 日期 | commit | 工具與模型 | 檔案 |
 | --- | --- | --- | --- | --- |
-| 自我審查（一致性與正確性） | 2026-12-02 | `5d4ed52` | Claude Code（Claude Opus 5.5） | `mvp/review/2026-12-02_self-review/claude.md` |
+| 自我審查（一致性與正確性） | 2026-12-02 | `5d4ed52` | Claude Code（Claude Opus 5.5） | `mvp/review/2026-12-02_self-review/claude-code.md` |
 | 設計原則審查 | 【待填】 | 【待填】 | 【待填】 | `mvp/review/【待填】` |
 
 ## 附錄 C 圖目錄
