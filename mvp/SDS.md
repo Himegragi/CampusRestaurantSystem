@@ -1,14 +1,14 @@
 # 校園點餐系統 軟體設計規格書（SDS）
 
-> SDS 草稿｜MVP 版 v0.1｜2026-12-02｜需求依據：[MVP 需求](./需求.md)
+> SDS 草稿｜MVP 版 v1.0｜2026-12-02｜需求依據：[MVP 需求](./需求.md)
 
 | 項目 | 內容 |
 | --- | --- |
 | 文件名稱 | 校園點餐系統 軟體設計規格書（Software Design Specification）MVP 版 |
-| 版本 | v0.1（草稿） |
+| 版本 | v1.0 (初審) |
 | 日期 | 2026-12-02 |
 | 團隊 | Sam 汪不小心腳踏兩條船 |
-| 作者 | effwe |
+| 作者 | Himegragi、gavin101213、effwe |
 | Git repo | https://github.com/Himegragi/CampusRestaurantSystem |
 
 This Template is the property of Cyrille Michaud. License terms: see http://blog.cm-dm.com/post/2011/11/04/License
@@ -118,7 +118,7 @@ flowchart LR
 | DD-3 | 購物車只存在瀏覽器 | YAGNI、KISS | 少一張表與五個 API，但換裝置後購物車就不見 | gavin101213 |
 | DD-4 | 送單去重靠訂單表的唯一限制 | KISS、YAGNI | 不必另建紀錄表，但失敗的送單只留在日誌 | gavin101213、effwe |
 | DD-5 | 用輪詢顯示最新狀態 | KISS、YAGNI | 不必管理長連線，但會增加讀取量 | gavin101213 |
-| HO-1 | 保留給人類決定：MVP 不做取餐時段 | — | 學生無法預約時間，換來文件與實作量減半 | 專案負責人（2026-12-02） |
+| HO-1 | 保留給人類決定：MVP 不做取餐時段 | — | 學生無法預約時間，換來文件與實作量減半 | effwe（2026-12-02） |
 
 #### DD-1 送單只透過兩個深介面
 
