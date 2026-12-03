@@ -5,6 +5,7 @@
   python scripts/build_sds_docx.py                  # 產生圖片並輸出 build/SDS.docx
   python scripts/build_sds_docx.py --dry-run        # 只組合 Markdown、列出要產生的圖並檢查工具，不呼叫外部工具
   python scripts/build_sds_docx.py --diagrams-only  # 只把 docs/diagrams/ 的所有圖產生成 PNG（檢查每張圖能否產生）
+  python scripts/build_sds_docx.py --source mvp/SDS.md --out build/SDS_MVP.docx  # 轉換單一檔案的 MVP 版 SDS
 
 需要的工具：
   pandoc            https://pandoc.org/installing.html（winget install JohnMacFarlane.Pandoc）
@@ -12,7 +13,7 @@
   Java + PlantUML   只有使用 .puml 時才需要；用 --plantuml-jar 或環境變數 PLANTUML_JAR 指定 jar 的位置
 
 本文用獨立一行的連結引用圖的原始檔，例如 [圖 3.5-A Resources 類別圖](../diagrams/sds-3-5-resources-class.mmd)；
-轉檔時這一行會換成產生的 PNG。產生的圖片放在 build/，不 commit。
+轉檔時這一行會換成產生的 PNG。本文內嵌的 ```mermaid 區塊（MVP 版 SDS）也會換成 PNG，圖說取自檔頭的 title。產生的圖片放在 build/，不 commit。
 HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行不會出現在 Word 中；其他文件之間的連結只保留文字。
 """
 
@@ -42,6 +43,8 @@ META_BLOCK_RE = re.compile(r"^```yaml\n元件:.*?^```\n?", re.S | re.M)
 # 獨立一行、指向圖原始檔的連結（或圖片語法）視為一張圖
 FIGURE_RE = re.compile(r"^!?\[([^\]]+)\]\(([^)\s]+\.(?:puml|mmd))\)[ \t]*$", re.M)
 LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)")
+MERMAID_BLOCK_RE = re.compile(r"^```mermaid\n(.*?)^```[ \t]*$", re.S | re.M)
+TITLE_RE = re.compile(r"^title:\s*(.+?)\s*$", re.M)
 
 
 def fail(message: str) -> None:
@@ -87,6 +90,20 @@ def preprocess(path: Path, diagrams: dict[Path, Path]) -> str:
         return f"![{match.group(1)}](diagrams/{png_for(source).name})"
 
     text = FIGURE_RE.sub(image, text)
+
+    count = 0
+
+    def embedded(match: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        source = BUILD_DIAGRAMS / f"{path.stem}-{count}.mmd"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text(match.group(1), encoding="utf-8", newline="\n")
+        diagrams[source] = png_for(source)
+        title = TITLE_RE.search(match.group(1))
+        return f"![{title.group(1) if title else f'圖 {count}'}](diagrams/{png_for(source).name})"
+
+    text = MERMAID_BLOCK_RE.sub(embedded, text)
     text = LINK_RE.sub(lambda m: m.group(0) if re.match(r"^[a-z]+:", m.group(2)) else m.group(1), text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -142,18 +159,27 @@ def main() -> None:
     parser.add_argument("--reference-doc", type=Path, help="Word 樣式範本（pandoc --reference-doc）")
     parser.add_argument("--dry-run", action="store_true", help="只組合 Markdown 並檢查工具，不呼叫外部工具")
     parser.add_argument("--diagrams-only", action="store_true", help="只產生 docs/diagrams/ 的所有圖")
+    parser.add_argument("--source", type=Path, help="轉換單一 Markdown 檔（例如 mvp/SDS.md），不讀 docs/SDS.md 的章節表；搭配 --diagrams-only 時只產生它內嵌的圖")
     args = parser.parse_args()
     tools = tool_status(args.plantuml_jar)
+    source = (args.source if args.source.is_absolute() else ROOT / args.source) if args.source else None
+    if source and not source.exists():
+        fail(f"找不到 {rel(source)}")
 
     if args.diagrams_only:
-        sources = sorted(p for p in DIAGRAMS.glob("*") if p.suffix in (".puml", ".mmd"))
+        if source:
+            found: dict[Path, Path] = {}
+            preprocess(source, found)
+            sources = list(found)
+        else:
+            sources = sorted(p for p in DIAGRAMS.glob("*") if p.suffix in (".puml", ".mmd"))
         for source in sources:
             render(source, png_for(source), tools)
         print(f"\n共產生 {len(sources)} 張圖，在 {rel(BUILD_DIAGRAMS)}/")
         return
 
     diagrams: dict[Path, Path] = {}
-    parts = [preprocess(path, diagrams) for path in chapter_files()]
+    parts = [preprocess(path, diagrams) for path in ([source] if source else chapter_files())]
     combined = f"\n\n{PAGE_BREAK}\n\n".join(parts) + "\n"
     BUILD.mkdir(exist_ok=True)
     markdown = BUILD / "SDS.md"

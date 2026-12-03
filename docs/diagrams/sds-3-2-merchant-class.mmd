@@ -1,0 +1,171 @@
+---
+title: 圖 3.2-A Merchant 類別圖：誰可以呼叫 Merchant、內部怎麼分工
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+classDiagram
+%% 來源：docs/SAD/02_商家與營業_Merchant.md（函式契約、時段與停用協作、圖 11）、docs/SAD/00_系統架構與模組分工.md（圖 0、Module 分工、圖 3）、docs/SAD/05_庫存與時段_Resources.md（時段更新設計）、docs/SAD/06_訂單與交易_Orders.md（共用鎖順序）、docs/SAD/10_共用資料架構.md（圖 4、主要資料表）、docs/SAD/11_共用API與錯誤契約.md（端點索引）、SRS FR-004、FR-005、FR-006、FR-026
+%% 回答的問題：誰可以呼叫 Merchant、Merchant 內部怎麼分工；停用與恢復的協調見圖 3.2-B（sds-3-2-merchantlifecycle-class.mmd）
+%% 不變式寫在 SDS 3.2.1 本文：同一天的營業區段不重疊、不跨午夜（FR-005）
+%% 依賴方向：Orders 只用只讀營業政策介面，Merchant 不反向呼叫 Orders（SAD 02〈時段與停用協作〉）
+%% 交易：參數帶 tx 的方法只在呼叫者持有的交易內執行、不自行提交；不帶 tx 的方法由 Merchant 自行開啟並提交交易（SAD 00 圖 3）
+%% 錯誤碼（VALIDATION_ERROR、VERSION_CONFLICT）屬共用契約，不畫進圖，寫在 3.2.3（SAD 11）
+%% 決定（2026-12-01）：命名規則 …Administration＝管理畫面用、…Reader＝只讀、…Port＝其他元件在交易內寫入、…Service＝實作、…Rules＝內部規則，與 Resources 類別圖一致
+%% 決定（2026-12-01）：MerchantStatus 為 ACTIVE／DISABLED，與 Identity 帳號狀態一致；UnavailableReason 多個成立時只回第一個，順序為 MERCHANT_DISABLED → NOT_ACCEPTING_ORDERS → CLOSED_DATE → OUTSIDE_BUSINESS_HOURS（SAD 02 canAcceptOrders 的檢查順序）
+%% 決定（2026-12-01）：canAcceptOrders 帶 tx；送單時由持有交易的 Orders 依共用鎖順序取得商家共享鎖，再於同一交易內呼叫（SAD 06〈共用鎖順序〉、AC-004）
+%% 決定（2026-12-01）：setMerchantStatusInTransaction(tx, merchantId, status, expectedVersion)，不帶 actor（操作紀錄由 MerchantLifecycle 寫）；狀態改回 ACTIVE 時同一方法把 acceptingOrders 設為 false（FR-004 恢復後為暫停接單）
+%% 決定（2026-12-01）：updateBusinessSchedule 的 expectedVersion 對應 merchant.version，營業設定不另設版本（SAD 10）
+%% 決定（2026-12-01）：BusinessSection 以 startMinute／endMinute（當日第幾分鐘，0～1440，start < end）表示，存在 weekly_hours 欄；1440 即 24:00（SAD 02、FR-005）
+%% 決定（2026-12-01）：保留 Resources → Merchant 依賴（FR-006、SAD 05），getBusinessSections 帶 tx，與 G1 一起定案
+%% 決定（2026-12-01）：學生的 GET /merchants 由 MerchantDirectoryReader.listPublicMerchants 提供；不列出 DISABLED 商家，接單狀態以 BusinessScheduleRules.evaluate 計算（SAD 10 營業判定集中處理）
+%% 決定（2026-12-01，決議 R-08）：相鄰區段（前一段 endMinute 等於後一段 startMinute）不算重疊；營業設定變更不檢查既有時段，Resources 列出與保留時段時以 getBusinessSections 重新檢查
+%% 決定（2026-12-01，決議 R-09）：createMerchant 建立的商家為 ACTIVE、暫停接單（acceptingOrders = false）、version 1；名稱、位置、聯絡方式、取餐說明存在 merchant 列
+%% 決定（2026-12-01）：管理畫面讀取用 listMerchants、getMerchant、getBusinessSchedule，回傳 version 供後續修改；Weekday 為 MON～SUN；getBusinessSections 遇例外休息日回空清單
+%% 決定（2026-12-01）：送單的 serverNow 在 Orders 取得商家共享鎖之後取樣（FR-005「建立訂單時」）
+%% 決定（2026-12-01，第 2 輪審查 C3）：寫入時在交易內重驗操作者：updateBusinessSchedule 為鎖商家帳號並重驗 → 鎖商家 → 驗版本；updateMerchant 為鎖商家 → 鎖管理員帳號並重驗 → 驗版本；重驗使用 Identity 的交易內授權介面（3.1）
+%% 決定（2026-12-01，第 2 輪審查 C7）：PATCH 缺漏的欄位不修改，至少帶一個商家欄位；name、location、contact 不可為 null，pickupInstructions 送 null 表示清空（SAD 11）
+%% 決定（2026-12-01，第 3 輪審查 C4、C5）：updateBusinessSchedule 為 PUT 整份取代，四個欄位必填，空陣列表示清空；listMerchants 回 MerchantPage {items, nextCursor}，依 created_at、id 排序，limit 預設 20、上限 100
+%% 待同步：SAD 圖 3 補 Resources → Merchant、SAD 10 補商家欄位、SAD 11 補 GET /merchants 負責模組與三個管理讀取端點（G6）
+direction TB
+
+namespace Callers {
+  class MerchantController {
+    <<HTTP>>
+  }
+  class Orders {
+    <<module>>
+  }
+  class Resources {
+    <<module>>
+  }
+  class MerchantLifecycle {
+    <<application>>
+  }
+}
+
+namespace Merchant {
+  class MerchantAdministration {
+    <<interface>>
+    +listMerchants(actor, cursor, limit) MerchantPage
+    +getMerchant(actor, merchantId) MerchantView
+    +createMerchant(actor, cmd) MerchantView
+    +updateMerchant(actor, cmd) MerchantView
+    +getBusinessSchedule(actor) BusinessScheduleView
+    +updateBusinessSchedule(actor, cmd) BusinessScheduleView
+  }
+  class BusinessPolicyReader {
+    <<interface>>
+    +canAcceptOrders(tx, merchantId, serverNow) AcceptanceResult
+  }
+  class BusinessScheduleReader {
+    <<interface>>
+    +getBusinessSections(tx, merchantId, date) BusinessSection[]
+  }
+  class MerchantStatusPort {
+    <<interface>>
+    +getMerchantStatus(tx, merchantId) MerchantView
+    +lockMerchantForUpdate(tx, merchantId) MerchantView
+    +setMerchantStatusInTransaction(tx, merchantId, status, expectedVersion) MerchantView
+  }
+  class MerchantDirectoryReader {
+    <<interface>>
+    +listPublicMerchants(serverNow) PublicMerchantView[]
+  }
+  class MerchantService {
+    <<internal>>
+  }
+  class BusinessScheduleRules {
+    <<internal>>
+    ~validateSchedule(weeklyHours, closedDates) void
+    ~evaluate(merchant, schedule, closedDates, serverNow) AcceptanceResult
+  }
+  class MerchantEntity["Merchant"] {
+    <<entity>>
+    -UUID id
+    -String name
+    -String location
+    -String contact
+    -String pickupInstructions
+    -MerchantStatus status
+    -Boolean acceptingOrders
+    -String timezone
+    -Integer version
+  }
+  class BusinessSchedule {
+    <<entity>>
+    -UUID merchantId
+    -BusinessSection[] weeklyHours
+  }
+  class BusinessSection {
+    <<entity>>
+    -Weekday weekday
+    -Integer startMinute
+    -Integer endMinute
+  }
+  class ClosedDate {
+    <<entity>>
+    -UUID merchantId
+    -Date date
+  }
+  class MerchantStatus {
+    <<enumeration>>
+    ACTIVE
+    DISABLED
+  }
+  class Weekday {
+    <<enumeration>>
+    MON
+    TUE
+    WED
+    THU
+    FRI
+    SAT
+    SUN
+  }
+  class UnavailableReason {
+    <<enumeration>>
+    MERCHANT_DISABLED
+    NOT_ACCEPTING_ORDERS
+    CLOSED_DATE
+    OUTSIDE_BUSINESS_HOURS
+  }
+}
+
+namespace Audit {
+  class AuditAppender {
+    <<interface>>
+    +appendAuditEvent(tx, event) void
+  }
+}
+
+namespace Infrastructure {
+  class TransactionContext {
+    <<interface>>
+  }
+}
+
+MerchantController ..> MerchantAdministration : 管理員維護商家、商家人員設定營業
+MerchantController ..> MerchantDirectoryReader : 學生瀏覽商家清單（只讀）
+Orders ..> BusinessPolicyReader : 送單時判斷可否接單（只讀）
+Resources ..> BusinessScheduleReader : 時段須落在營業區段內
+MerchantLifecycle ..> MerchantStatusPort : 停用與恢復（見圖 3.2-B）
+
+MerchantService ..|> MerchantAdministration
+MerchantService ..|> BusinessPolicyReader
+MerchantService ..|> BusinessScheduleReader
+MerchantService ..|> MerchantStatusPort
+MerchantService ..|> MerchantDirectoryReader
+MerchantService --> BusinessScheduleRules
+
+MerchantService ..> MerchantEntity
+MerchantService ..> BusinessSchedule
+MerchantService ..> ClosedDate
+BusinessSchedule *-- BusinessSection
+BusinessSection --> Weekday
+MerchantEntity --> MerchantStatus
+BusinessScheduleRules ..> UnavailableReason
+
+MerchantService ..> TransactionContext
+MerchantService ..> AuditAppender : 操作紀錄

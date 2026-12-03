@@ -49,64 +49,68 @@
 
 ## 提示詞
 
-以下以 3.5 Resources 為例，換元件時改檔名與 SAD 文件。三個提示詞都假設 AI 工具可以讀取 repo（Claude Code、Codex、Antigravity 皆可）。
+撰寫規則都寫在 [AGENTS.md](../AGENTS.md)（只根據來源、標【待確認】、附出處、不改業務規則等），Claude Code、Codex、Antigravity 在 repo 中會自動讀取，所以提示詞只寫「做什麼」。
 
-### 提示詞 A：類別圖草稿
+用法：選一個**任務模組**，需要時在後面接上**附加模組**，再把 `{…}` 換成下表的值。
+
+### 替換值
+
+| 元件 | `{元件檔}` | `{類別圖}` | `{小節}` |
+| --- | --- | --- | --- |
+| 3.1 Identity | `docs/SDS/03-1_身分與帳號_Identity.md` | `docs/diagrams/sds-3-1-identity-class.mmd` | 3.1.1～3.1.6 |
+| 3.2 Merchant | `docs/SDS/03-2_商家與營業_Merchant.md` | `docs/diagrams/sds-3-2-merchant-class.mmd` | 3.2.1～3.2.6 |
+| 3.3 Catalog | `docs/SDS/03-3_商品_Catalog.md` | `docs/diagrams/sds-3-3-catalog-class.mmd` | 3.3.1～3.3.6 |
+| 3.4 CartQuote | `docs/SDS/03-4_購物車與報價_CartQuote.md` | `docs/diagrams/sds-3-4-cartquote-class.mmd` | 3.4.1～3.4.6 |
+| 3.5 Resources | `docs/SDS/03-5_庫存與時段_Resources.md` | `docs/diagrams/sds-3-5-resources-class.mmd` | 3.5.1～3.5.6 |
+| 3.6 Orders | `docs/SDS/03-6_訂單與交易_Orders.md` | `docs/diagrams/sds-3-6-orders-class.mmd` | 3.6.1～3.6.6 |
+| 3.7 Notifications | `docs/SDS/03-7_通知與工作台_Notifications.md` | `docs/diagrams/sds-3-7-notifications-class.mmd` | 3.7.1～3.7.6 |
+| 3.8 AdministrationQuery | `docs/SDS/03-8_查詢與統計_AdministrationQuery.md` | `docs/diagrams/sds-3-8-administrationquery-class.mmd` | 3.8.1～3.8.6 |
+| 3.9 Audit | `docs/SDS/03-9_操作紀錄_Audit.md` | `docs/diagrams/sds-3-9-audit-class.mmd` | 3.9.1～3.9.6 |
+
+其他變數：`{審查紀錄}` 為該輪的 `review/runs/<資料夾>/merged.md`。
+
+### 任務模組
+
+**A：類別圖草稿**
 
 ```text
-你是 SDS 的撰寫助手，負責起草，不負責做設計決定。
-
-任務：起草 docs/diagrams/sds-3-5-resources-class.mmd，畫出 Resources 元件的類別圖。
-
-只能使用這些來源：
-- docs/SAD/05_庫存與時段_Resources.md
-- docs/SAD/00_系統架構與模組分工.md 的〈Module 分工〉與〈模組依賴圖〉
-- docs/SAD/10_共用資料架構.md 的圖 4、圖 5
-- docs/SDS/02_設計決策與理由.md
-
-繪圖規則依 docs/diagrams/README.md，並參考已完成的 docs/diagrams/sds-3-5-resources-class.mmd 的寫法。
-
-規則：
-1. 只畫來源裡有的類別、方法、依賴。來源沒寫但你認為需要的，用 %% 註解標「待確認」並說明原因。
-2. 呼叫者各自使用的介面要分開畫；外部依賴畫成 <<interface>>。
-3. 不變式不畫進圖裡，改用 %% 註解列出，附需求編號（本文 3.x.1 再寫成文字）。
-4. 只修改這一個檔案。
-
-完成後回覆：新增或修改了哪些元素、所有「待確認」清單、來源之間的矛盾。
+依 docs/diagrams/README.md 起草 {類別圖}。來源見 {元件檔} 第一節的註解。
 ```
 
-### 提示詞 B：本文草稿
+**B：本文草稿**
 
 ```text
-你是 SDS 的撰寫助手，負責起草，不負責做設計決定。
-
-任務：起草 docs/SDS/03-5_庫存與時段_Resources.md 的 3.5.1～3.5.6，取代各節的【待填】。
-
-只能使用這些來源：
-- 該檔每節開頭 <!-- --> 註解列出的來源
-- docs/SRS.md、docs/SRS_決議紀錄.md、CONTEXT.md
-- docs/SDS/02_設計決策與理由.md
-- docs/diagrams/sds-3-5-resources-class.mmd（已由團隊確認）
-
-規則：
-1. 只寫來源裡有的內容。來源沒有或互相矛盾時，寫「【待確認】」並說明缺什麼，不要猜。
-2. 不新增需求，不改業務規則與已採納的決策。認為有問題時，寫在回覆的「建議」，不要寫進文件。
-3. 用語依 CONTEXT.md；類別、方法、欄位用 SAD 的英文名稱，並和類別圖一致。
-4. 每個主張附出處，例如（SRS FR-009）、（SAD 05〈資源處理矩陣與營業日〉）。
-5. 3.5.2 的流程要包含失敗路徑與並行競爭；3.5.6 的驗證方式要寫具體情境與預期結果。
-6. 保留所有 HTML 註解與 YAML 區塊；只修改這一個檔案。
-7. 繁體中文、句子簡短，能用表格就不用長段落。
-
-完成後回覆：完成了哪些小節、所有【待確認】清單、你的建議（不寫進文件）。
+起草 {元件檔} 的 {小節}，來源見各節註解，類別圖以 {類別圖} 為準。
 ```
 
-### 提示詞 C：自我檢查（用另一個工具、新對話）
+**C：自我檢查**（用另一個工具、新對話）
 
 ```text
-請以第一次讀這份文件的組員身分，閱讀 docs/SDS/03-5_庫存與時段_Resources.md。
-不要修改任何檔案，只回答：
-1. 哪些句子或段落看不懂，或需要讀過 SAD 才看得懂？
-2. 哪些內容和 docs/SRS.md、CONTEXT.md、類別圖 docs/diagrams/sds-3-5-resources-class.mmd 對不上？請引用原文。
-3. 哪些小節還不足以讓人照著實作或寫測試？
-每一點都指出小節編號。沒有問題就直接說沒有。
+以第一次讀的組員身分閱讀 {元件檔}，不要修改檔案。
+列出看不懂的地方、和 SRS／CONTEXT.md／類別圖對不上的地方，以及還不足以實作或寫測試的小節，每點附小節編號。
+```
+
+**D：依審查意見修改**
+
+```text
+依 {審查紀錄} 中決定「修改」的項目修改 {元件檔}，決定「保留」的不要動。完成後列出每一項改了哪裡。
+```
+
+### 附加模組
+
+接在任務模組後面，可以多個一起用。
+
+| 模組 | 內容 | 什麼時候用 |
+| --- | --- | --- |
+| 限定範圍 | `只處理 {小節} 中的 3.x.y，其他小節不要動。` | 只想重寫某一節 |
+| 只列問題 | `先不要修改檔案，只列出你打算怎麼寫與【待確認】清單。` | 想先看方向再讓 AI 動手 |
+| 參考範例 | `寫法參考已完成的 <檔案>。` | 已有寫好的元件可以對照 |
+| 網頁版 | `以下是專案規則與相關檔案：` 後面貼上 AGENTS.md 與相關檔案全文 | 使用讀不到 repo 的工具 |
+
+範例（只重寫 3.5.2，先看方向）：
+
+```text
+起草 docs/SDS/03-5_庫存與時段_Resources.md 的 3.5.1～3.5.6，來源見各節註解，類別圖以 docs/diagrams/sds-3-5-resources-class.mmd 為準。
+只處理 3.5.1～3.5.6 中的 3.5.2，其他小節不要動。
+先不要修改檔案，只列出你打算怎麼寫與【待確認】清單。
 ```

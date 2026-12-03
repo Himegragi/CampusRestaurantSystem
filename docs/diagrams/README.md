@@ -22,6 +22,7 @@
 
 - **一律用 Mermaid**。Mermaid 沒有 UML 元件圖，架構圖用 `flowchart` 畫元件與依賴方向。
 - **不要用 `classDiagram` 畫模組之間的關係**（SAD 圖 0 是這種畫法）：類別圖只畫一個元件內部的類別與它依賴的介面。
+- 一個元件的類別圖要回答兩個以上的問題時，拆成多張，圖號依序編 A、B…；第二張起檔名用 `sds-3-<x>-<主要類別>-class.mmd`（例如 3.2 的 [MerchantLifecycle](./sds-3-2-merchantlifecycle-class.mmd)）。
 - 檔名一律小寫英文、用 `-` 連接，元件名稱用 SAD 的英文名稱。沿用 SAD 的圖時，對照表見 [SDS 索引〈圖檔規劃〉](../SDS.md#圖檔規劃)。
 - Mermaid 真的畫不出來時才用 PlantUML（`.puml`），轉 Word 時需要 Java 與 V1.2024.6 以上的 `plantuml.jar`，且要加 `!pragma layout elk`（團隊不安裝 Graphviz）。
 

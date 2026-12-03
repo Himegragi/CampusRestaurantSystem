@@ -1,0 +1,96 @@
+---
+title: 圖 3.2-D 商家停用：誰持有交易、何時重驗，失敗時如何整筆不生效
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+sequenceDiagram
+%% 來源：docs/SAD/02_商家與營業_Merchant.md（函式契約、時段與停用協作）、docs/SAD/06_訂單與交易_Orders.md（自動取消與商家停用協作、共用鎖順序與競爭處理）、圖 3.2-B、SRS FR-004、FR-026、FR-027、AC-004、AC-027
+%% 回答的問題：停用商家時，誰持有交易、依什麼順序鎖定與重驗，失敗或並行時如何整筆不生效
+%% 決定（2026-12-01）：token 以 HMAC-SHA256 簽章，綁定管理員 ID 與簽發時間，有效 10 分鐘；任何不符都回 VERSION_CONFLICT 並要求重新預覽
+%% 決定（2026-12-01）：可重試的交易失敗由 DataAccess.withTransaction 最多重試 3 次，仍失敗回 503
+%% 決定（2026-12-01，第 1 輪審查 C2、C3）：依 SAD 02 先取得全部前置鎖（商家帳號 → 商家 → 管理員與學生帳號 → 狀態操作結果 → 訂單 → 時段 → 商品 → 庫存與保留），再驗 token，最後檢查商家狀態
+%% 決定（2026-12-01，決議 R-09）：商家帳號尚未建立時略過帳號連動；建立商家帳號須先鎖商家，取得商家鎖後若帳號才出現就整筆回滾並重試
+%% 決定（2026-12-01，第 2 輪審查 C4、C8）：expectedVersion 取自 lockMerchantForUpdate；系統取消用可重現的狀態操作識別；商家與帳號紀錄記管理員，訂單取消記系統
+%% 省略：Orders 內部對 Resources、Outbox 的協調（見 3.6）；恢復流程見 3.2.2 流程 4
+autonumber
+actor Admin as 管理員
+participant C as MerchantController
+participant L as MerchantLifecycle
+participant T as ConfirmationTokenIssuer
+participant D as DataAccess
+participant M as MerchantStatusPort
+participant I as AccountStatusPort
+participant O as Orders（ActiveOrderReader、OrderCommands）
+participant A as AuditAppender
+
+Note over Admin,A: 預覽：不鎖定資源，不產生異動
+Admin->>C: GET disable-preview
+C->>L: previewMerchantDisable(actor, merchantId)
+L->>D: withTransaction（只讀）
+L->>M: getMerchantStatus(tx, merchantId)
+M-->>L: 狀態與版本（不鎖定）
+L->>O: listActiveOrderVersions(tx, merchantId)
+O-->>L: 進行中訂單 ID／version
+L->>T: issue(actorId, merchantId, merchantVersion, affectedOrders, issuedAt)
+T-->>L: confirmationToken
+L-->>C: activeOrderCount、confirmationToken
+C-->>Admin: 顯示受影響訂單數，等待二次確認
+
+Note over Admin,A: 確認：MerchantLifecycle 持有單一交易
+Admin->>C: PATCH 商家（status DISABLED、confirmed、confirmationToken）
+alt 未帶 confirmed、為 false，或混送商家欄位
+  C-->>Admin: 422 VALIDATION_ERROR
+else 請求合法
+  C->>L: disableMerchant(actor, merchantId, true, confirmationToken)
+  L->>D: withTransaction（BEGIN）
+  par 停用依共用鎖順序取得全部前置鎖
+    L->>I: lockMerchantAccount(tx, merchantId)
+    I-->>L: 是否已有商家帳號
+    L->>M: lockMerchantForUpdate(tx, merchantId)
+    M-->>L: 鎖定後的狀態與版本 v
+    opt 第一步沒有帳號，此時再查卻已存在
+      L->>D: ROLLBACK，重試整筆交易
+    end
+    L->>O: lockActiveOrdersForMerchant(tx, merchantId, adminId)
+    O-->>L: 鎖定後的訂單 ID／version
+  and 同一商家有學生送單
+    Note over O: 送單需要商家的共享列鎖，等待停用交易結束；停用提交後才開始驗證的送單被拒
+  end
+  L->>I: verifyActiveAdmin(tx, actorId)
+  alt 管理員已停用
+    L->>D: ROLLBACK
+    L-->>C: ACCOUNT_DISABLED
+    C-->>Admin: 403
+  else token 不符（簽章、逾時、管理員、merchantId、商家版本或訂單集合）
+    L->>T: verify(...) 回 false
+    L->>D: ROLLBACK
+    L-->>C: VERSION_CONFLICT，details.activeOrderCount
+    C-->>Admin: 409，請重新預覽並確認
+  else 商家已停用
+    L->>D: ROLLBACK
+    L-->>C: INVALID_MERCHANT_TRANSITION
+    C-->>Admin: 409
+  else 全部通過
+    L->>M: setMerchantStatusInTransaction(tx, merchantId, DISABLED, v)
+    opt 已有商家帳號
+      L->>I: setMerchantAccountStatusInTransaction(tx, merchantId, DISABLED, actor)
+      Note over I: 撤銷商家帳號全部 Session，並寫帳號的操作紀錄（操作者為管理員）
+    end
+    loop 每張已鎖定的訂單
+      L->>O: applyOrderCommand(tx, 系統取消，原因「商家停用」，可重現的狀態操作識別)
+      Note over O: 只用已持有的鎖；接單前取消釋回庫存與容量，接單後只釋回容量；操作者為系統
+    end
+    L->>A: appendAuditEvent(tx, 商家停用，操作者為管理員)
+    alt 任一步驟失敗，或 applyOrderCommand 回傳非成功結果
+      L->>D: ROLLBACK（商家、帳號、訂單、操作紀錄與待投遞事件一併回滾；可重試的失敗最多重試 3 次）
+      L-->>C: 錯誤，仍失敗為 503
+      C-->>Admin: 結果不明時，以商家狀態與最新操作紀錄確認
+    else 全部成功
+      L->>D: COMMIT
+      L-->>C: cancelledOrderCount
+      C-->>Admin: 200
+    end
+  end
+end

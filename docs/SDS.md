@@ -8,11 +8,11 @@
 
 | 檔案 | 範本章節 | 風險等級 | 負責人 | 狀態 |
 | --- | --- | --- | --- | --- |
-| [封面與簡介](./SDS/00_封面與簡介.md) | 封面、1 | 中 | 【待填】 | 骨架 |
-| [架構概觀](./SDS/01_架構概觀.md) | 2 | 中 | 【待填】 | 骨架 |
+| [封面與簡介](./SDS/00_封面與簡介.md) | 封面、1 | 中 | effwe | 骨架 |
+| [架構概觀](./SDS/01_架構概觀.md) | 2 | 中 | effwe | 骨架 |
 | [設計決策與理由](./SDS/02_設計決策與理由.md) | 2.4（HW5 新增） | 高 | 【待填】 | 骨架 |
 | [3.1 身分與帳號](./SDS/03-1_身分與帳號_Identity.md) | 3.1 | 高 | 【待填】 | 骨架 |
-| [3.2 商家與營業](./SDS/03-2_商家與營業_Merchant.md) | 3.2 | 中 | 【待填】 | 骨架 |
+| [3.2 商家與營業](./SDS/03-2_商家與營業_Merchant.md) | 3.2 | 中 | effwe | 審查中 |
 | [3.3 商品](./SDS/03-3_商品_Catalog.md) | 3.3 | 中 | 【待填】 | 骨架 |
 | [3.4 購物車與報價](./SDS/03-4_購物車與報價_CartQuote.md) | 3.4 | 中 | 【待填】 | 骨架 |
 | [3.5 庫存與時段](./SDS/03-5_庫存與時段_Resources.md) | 3.5 | 高 | 【待填】 | 骨架 |
@@ -41,6 +41,8 @@
 | --- | --- | --- | --- |
 | 模組依賴圖 | SAD 00 圖 3 | `docs/diagrams/architecture-modules.mmd` | 2.1 |
 | 各元件類別圖 | 新畫（SAD 10 圖 4、5 是資料實體） | `docs/diagrams/sds-3-x-<元件>-class.mmd` | 3.x.1 |
+| MerchantLifecycle 類別圖 | 新畫 | `docs/diagrams/sds-3-2-merchantlifecycle-class.mmd` | 3.2.1 |
+| 商家停用的預覽與確認 | 新畫（依 SAD 02、06） | `docs/diagrams/merchant-disable.mmd` | 3.2.2 |
 | 登入與一次性驗證 | SAD 01 圖 10 | `docs/diagrams/identity-login.mmd` | 3.1.2 |
 | 管理設定的共通更新 | SAD 02 圖 11 | `docs/diagrams/merchant-settings-update.mmd` | 3.2.2 |
 | 購物車至價格確認 | SAD 04 圖 12 | `docs/diagrams/cartquote-quote.mmd` | 3.4.2 |

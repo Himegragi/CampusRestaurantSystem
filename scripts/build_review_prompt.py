@@ -45,6 +45,7 @@ REQ_TAIL_RE = re.compile(rf"([、，,～~])\s*(?:{REQ_PREFIX}-)?(\d{{3}})")
 REQ_HEADING_RE = re.compile(rf"^({REQ_PREFIX}-\d{{3}})(?!\d)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 MAX_RANGE = 50
+DECISION_RE = re.compile(r"(?<![A-Za-z0-9-])([BR]-\d{2})(?!\d)")
 
 
 def fail(message: str) -> None:
@@ -137,6 +138,76 @@ def srs_requirement_blocks(srs_text: str) -> dict[str, str]:
     return blocks
 
 
+def decision_excerpt(decisions_text: str, ids: set[str]) -> tuple[str, list[str]]:
+    """只保留待審文件引用的決議列，連同所屬表格的表頭。"""
+    out: list[str] = []
+    found: list[str] = []
+    header: list[str] = []
+    printed_header = False
+    for line in decisions_text.splitlines():
+        if line.startswith("| 編號"):
+            header, printed_header = [line], False
+            continue
+        if header and len(header) == 1 and line.startswith("| ---"):
+            header.append(line)
+            continue
+        match = re.match(r"\|\s*([BR]-\d{2})\s*\|", line)
+        if match and match.group(1) in ids:
+            if not printed_header:
+                out += ["", *header]
+                printed_header = True
+            out.append(line)
+            found.append(match.group(1))
+    return "\n".join(out).strip(), found
+
+
+def heading_sections(text: str) -> dict[str, str]:
+    """以標題路徑（例如「3.2.1 元件設計描述 › 內部結構」）為鍵，內容到下一個標題為止。"""
+    sections: dict[str, str] = {}
+    path: list[tuple[int, str]] = []
+    key, body, in_fence = "（檔案開頭）", [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        match = None if in_fence else HEADING_RE.match(line)
+        if match:
+            sections[key] = "\n".join(body).strip()
+            level = len(match.group(1))
+            path = [item for item in path if item[0] < level] + [(level, match.group(2))]
+            key, body = " › ".join(title for lvl, title in path if lvl > 1) or match.group(2), []
+        else:
+            body.append(line)
+    sections[key] = "\n".join(body).strip()
+    return sections
+
+
+def changed_sections(old: str, new: str) -> list[str]:
+    before, after = heading_sections(old), heading_sections(new)
+    changes = [
+        f"- {key}（{'新增' if key not in before else '修改'}）"
+        for key, body in after.items()
+        if before.get(key) != body
+    ]
+    changes += [f"- {key}（刪除）" for key in before if key not in after]
+    return changes
+
+
+def previous_findings(target_paths: list[str], review_type: str, round_no: int) -> list[Path]:
+    """找上一輪同類型、同待審文件的審查資料夾，優先用 merged.md，沒有就用各工具的輸出。"""
+    for meta_path in sorted(RUNS_DIR.glob("*/meta.json"), reverse=True):
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        paths = sorted(f["path"] for f in meta.get("files", []) if f.get("role") == "target")
+        if meta.get("type") == review_type and meta.get("round") == round_no - 1 and paths == sorted(target_paths):
+            folder = meta_path.parent
+            if (folder / "merged.md").exists():
+                return [folder / "merged.md"]
+            return [folder / name for name in TOOL_OUTPUTS if (folder / name).exists()]
+    return []
+
+
 def tagged(tag: str, body: str, **attributes: str) -> str:
     attrs = "".join(f' {key}="{value}"' for key, value in attributes.items())
     return f"<{tag}{attrs}>\n{body.rstrip()}\n</{tag}>"
@@ -189,7 +260,18 @@ def main() -> None:
         if not diff_text:
             fail(f"待審文件在 {args.since} 之後沒有修改，不需要再審")
 
-    req_ids = extract_req_ids("\n".join(text for _, text in targets))
+    target_paths = [rel(path) for path, _ in targets]
+    target_chars = sum(len(text) for _, text in targets)
+    diff_mode, previous = None, []
+    if diff_text:
+        diff_mode = "full" if len(diff_text) <= target_chars else "sections"
+    if diff_mode == "sections":
+        previous = previous_findings(target_paths, args.type, round_no)
+
+    all_target_text = "\n".join(text for _, text in targets)
+    decisions_excerpt, decision_ids = decision_excerpt(decisions_text, set(DECISION_RE.findall(all_target_text)))
+
+    req_ids = extract_req_ids(all_target_text)
     blocks = srs_requirement_blocks(srs_text)
     found_ids = [req for req in req_ids if req in blocks]
     missing_ids = [req for req in req_ids if req not in blocks]
@@ -200,8 +282,22 @@ def main() -> None:
         "## 待審文件",
         *(tagged("target", text, path=rel(path)) for path, text in targets),
     ]
-    if diff_text:
+    if diff_mode == "full":
         parts += ["## 本輪修改", tagged("diff", diff_text, since=args.since)]
+    elif diff_mode == "sections":
+        parts += [
+            "## 本輪修改",
+            f"本輪修改幅度大（diff 比待審文件本身還長），不附完整 diff。以下是自 {args.since} 以來有修改的小節；"
+            "請對照上方待審文件審查這些小節，並確認上一輪的意見是否已處理。",
+        ]
+        for path, text in targets:
+            old = git("show", f"{args.since}:{rel(path)}") or ""
+            parts.append(tagged("changed-sections", "\n".join(changed_sections(old, text)), path=rel(path), since=args.since))
+        if previous:
+            parts.append("### 上一輪審查意見")
+            parts += [tagged("previous-findings", read_text(path), path=rel(path)) for path in previous]
+        else:
+            parts.append("上一輪的審查輸出沒有存檔，無法提供上一輪意見。")
     parts.append("## 審查依據")
     if found_ids:
         parts.append("### SRS 相關需求（依待審文件引用的編號擷取）")
@@ -211,8 +307,12 @@ def main() -> None:
             f"以下編號沒有獨立的 SRS 段落，未擷取：{'、'.join(missing_ids)}。"
             "若需要它們的內容卻無法取得 SRS 全文，請標示「待確認」。"
         )
+    if decisions_excerpt:
+        parts += [
+            "### SRS 決議紀錄（只含待審文件引用的編號；新決議優先）",
+            tagged("decisions", decisions_excerpt, path=rel(DECISIONS_MD)),
+        ]
     parts += [
-        tagged("decisions", decisions_text, path=rel(DECISIONS_MD)),
         tagged("glossary", glossary_text, path=rel(GLOSSARY_MD)),
         *(tagged("context", text, path=rel(path)) for path, text in contexts),
         "## 審查標準與回報格式",
@@ -223,7 +323,6 @@ def main() -> None:
         parts.append(sections["incremental"])
     prompt = "\n\n".join(parts) + "\n"
 
-    target_paths = [rel(path) for path, _ in targets]
     dirty = git("status", "--porcelain", "--", *target_paths)
     run_dir = run_dir_for([path for path, _ in targets], args.type, round_no)
     run_dir.mkdir(parents=True)
@@ -247,6 +346,9 @@ def main() -> None:
         ],
         "srs_requirements_included": found_ids,
         "srs_requirements_missing": missing_ids,
+        "decisions_included": decision_ids,
+        "diff_mode": diff_mode,
+        "previous_findings": [rel(path) for path in previous],
         "prompt_chars": len(prompt),
         "expected_outputs": TOOL_OUTPUTS + ["merged.md"],
     }
@@ -259,6 +361,10 @@ def main() -> None:
     print(f"擷取 SRS 需求：{'、'.join(found_ids) or '無'}", file=info)
     if missing_ids:
         print(f"沒有獨立段落、未擷取：{'、'.join(missing_ids)}", file=info)
+    print(f"擷取決議：{'、'.join(decision_ids) or '無'}", file=info)
+    if diff_mode == "sections":
+        found = "、".join(rel(path) for path in previous) or "沒有找到上一輪的輸出"
+        print(f"diff 比待審文件長，改附修改小節清單與上一輪意見（{found}）", file=info)
     if dirty:
         print("注意：待審文件有尚未 commit 的修改，meta.json 的 commit 與實際內容不符。建議先 commit 再審查。", file=info)
     if len(prompt) > SIZE_WARNING_CHARS:
