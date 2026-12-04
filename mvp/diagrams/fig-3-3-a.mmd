@@ -1,0 +1,86 @@
+---
+title: 圖 3.3-A Orders 類別圖：兩個寫入方法、純函式狀態機
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+classDiagram
+%% 由 mvp/SDS.md 產生，不要直接修改：改 SDS 後執行 python scripts/check_mvp.py --write-diagrams
+    direction LR
+    class StudentOrderController {
+        +submit(actor, key, body) HttpResponse
+        +list(actor, page) OrderView[]
+        +get(actor, id) OrderView
+        +getBySubmission(actor, key) HttpResponse
+        +cancel(actor, id, expectedStatus) OrderView
+    }
+    class MerchantOrderController {
+        +list(actor, statuses) MerchantOrderView[]
+        +act(actor, id, action, body) MerchantOrderView
+    }
+    class OrderService {
+        +submitOrder(actor, key, request) SubmitOrderResult
+        +applyCommand(actor, orderId, command) ActorOrderView
+        +listForStudent(actor, page) OrderView[]
+        +getForStudent(actor, id) OrderView
+        +getBySubmission(actor, key) OptionalOrderView
+        +listForMerchant(actor, statuses) MerchantOrderView[]
+    }
+    class SubmitOrderResult {
+        <<value>>
+        +kind
+        +order
+        +reason
+    }
+    class OrderStateMachine {
+        <<pure>>
+        +next(status, expectedStatus, action, role) OptionalOrderStatus
+        +releasesStock(from, to) boolean
+    }
+    class PickupCodeGenerator {
+        +generate() string
+    }
+    class OrderRepository {
+        +findByKey(studentId, key) OptionalOrder
+        +listForStudent(studentId, page) Order[]
+        +findForStudent(studentId, id) OptionalOrder
+        +listForMerchant(merchantId, statuses) MerchantOrderRow[]
+        +lockOwned(tx, id, owner) Order
+        +insert(tx, order, items) Order
+        +updateStatus(tx, id, change) void
+    }
+    class MenuForOrders {
+        <<interface>>
+        +reserveForOrder(tx, request) ReserveResult
+        +releaseForOrder(tx, lines) void
+    }
+    class Db {
+        <<interface>>
+        +transaction(fn) T
+    }
+    class Clock {
+        <<interface>>
+        +now() Date
+    }
+    class OrderStatus {
+        <<enumeration>>
+        PENDING_ACCEPTANCE
+        PREPARING
+        READY_FOR_PICKUP
+        COMPLETED
+        CANCELLED
+        UNCOLLECTED
+    }
+
+    StudentOrderController --> OrderService
+    StudentOrderController ..> SubmitOrderResult
+    MerchantOrderController --> OrderService
+    OrderService ..> SubmitOrderResult
+    OrderService --> OrderStateMachine
+    OrderService --> PickupCodeGenerator
+    OrderService --> OrderRepository
+    OrderService --> MenuForOrders
+    OrderService --> Db
+    OrderService --> Clock
+    OrderStateMachine ..> OrderStatus

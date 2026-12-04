@@ -1,0 +1,50 @@
+---
+title: 圖 3.3-C 送單循序圖：重送、檢查失敗與同時送出時各回傳什麼
+---
+sequenceDiagram
+%% 由 mvp/SDS.md 產生，不要直接修改：改 SDS 後執行 python scripts/check_mvp.py --write-diagrams
+    autonumber
+    actor S as 學生（瀏覽器）
+    participant C as StudentOrderController
+    participant O as OrderService
+    participant M as MenuForOrders
+    participant DB as PostgreSQL
+
+    S->>C: POST /orders（Idempotency-Key）
+    Note over C: 已驗證學生與輸入
+    C->>O: submitOrder(actor, key, request)
+    O->>DB: 依 (student_id, submission_key) 查詢
+    alt 已有訂單（重送）
+        O-->>C: EXISTING、OrderView
+    else 尚未查到
+        O->>DB: BEGIN
+        O->>M: reserveForOrder(tx, request)
+        M->>DB: 鎖住商家 SELECT … FOR SHARE
+        M->>DB: 依商品編號排序 SELECT … FOR UPDATE
+        alt 全部通過
+            M->>DB: 逐商品以 WHERE id = $id 扣減 available
+            M-->>O: ok = true 與快照（商家名稱、商品名稱、單價）
+            O->>DB: INSERT orders、order_items
+        else 不接單、已下架、價格變動或可用量不足
+            M-->>O: ok = false 與原因
+        end
+        alt 寫入成功
+            O->>DB: COMMIT
+            O-->>C: CREATED、OrderView
+        else 檢查失敗或唯一限制衝突
+            O->>DB: ROLLBACK（扣減一起撤銷）
+            O->>DB: 依原 (student_id, submission_key) 再查詢
+            alt 查到（同一識別同時送出，先到的已成立）
+                O-->>C: EXISTING、OrderView
+            else 查不到
+                O-->>C: REJECTED、失敗原因
+            end
+        end
+    end
+    alt CREATED
+        C-->>S: 201 OrderView
+    else EXISTING
+        C-->>S: 200 OrderView
+    else REJECTED
+        C-->>S: 409 失敗原因
+    end

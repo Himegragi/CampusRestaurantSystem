@@ -1,0 +1,23 @@
+---
+title: 圖 3.3-B 訂單狀態圖：誰可以把訂單從哪個狀態改到哪個狀態
+---
+stateDiagram-v2
+%% 由 mvp/SDS.md 產生，不要直接修改：改 SDS 後執行 python scripts/check_mvp.py --write-diagrams
+    state "待商家確認 PENDING_ACCEPTANCE" as PENDING_ACCEPTANCE
+    state "製作中 PREPARING" as PREPARING
+    state "可取餐 READY_FOR_PICKUP" as READY_FOR_PICKUP
+    state "已完成 COMPLETED" as COMPLETED
+    state "已取消 CANCELLED" as CANCELLED
+    state "未取 UNCOLLECTED" as UNCOLLECTED
+
+    [*] --> PENDING_ACCEPTANCE : 送單成功（扣可用量）
+    PENDING_ACCEPTANCE --> PREPARING : accept（商家）
+    PENDING_ACCEPTANCE --> CANCELLED : cancel（學生）或 reject（商家），加回可用量
+    PREPARING --> READY_FOR_PICKUP : ready（商家）
+    PREPARING --> CANCELLED : cancel（商家），不加回
+    READY_FOR_PICKUP --> COMPLETED : complete（商家，取餐碼正確）
+    READY_FOR_PICKUP --> UNCOLLECTED : uncollected（商家）
+    READY_FOR_PICKUP --> CANCELLED : cancel（商家），不加回
+    COMPLETED --> [*]
+    CANCELLED --> [*]
+    UNCOLLECTED --> [*]

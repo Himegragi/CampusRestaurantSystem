@@ -847,13 +847,13 @@ sequenceDiagram
 
 ## 附錄 圖目錄
 
-圖都以 Mermaid 程式碼內嵌在本文中，隨本檔 commit 到 Git；轉成 Word 時才產生成圖片。
+圖以 Mermaid 程式碼內嵌在本文中，同一份程式碼另存為 `mvp/diagrams/` 的 `.mmd` 檔，都 commit 到封面的 Git repo；轉成 Word 時才產生成圖片。
 
-| 圖 | 小節 |
-| --- | --- |
-| 圖 2-A 元件與依賴 | 2.1 |
-| 圖 3.1-A Identity 類別圖 | 3.1.1 |
-| 圖 3.2-A Menu 類別圖 | 3.2.1 |
-| 圖 3.3-A Orders 類別圖 | 3.3.1 |
-| 圖 3.3-B 訂單狀態圖 | 3.3.1 |
-| 圖 3.3-C 送單循序圖 | 3.3.2 |
+| 圖 | 小節 | 原始檔 |
+| --- | --- | --- |
+| 圖 2-A 元件與依賴 | 2.1 | [fig-2-a.mmd](./diagrams/fig-2-a.mmd) |
+| 圖 3.1-A Identity 類別圖 | 3.1.1 | [fig-3-1-a.mmd](./diagrams/fig-3-1-a.mmd) |
+| 圖 3.2-A Menu 類別圖 | 3.2.1 | [fig-3-2-a.mmd](./diagrams/fig-3-2-a.mmd) |
+| 圖 3.3-A Orders 類別圖 | 3.3.1 | [fig-3-3-a.mmd](./diagrams/fig-3-3-a.mmd) |
+| 圖 3.3-B 訂單狀態圖 | 3.3.1 | [fig-3-3-b.mmd](./diagrams/fig-3-3-b.mmd) |
+| 圖 3.3-C 送單循序圖 | 3.3.2 | [fig-3-3-c.mmd](./diagrams/fig-3-3-c.mmd) |
