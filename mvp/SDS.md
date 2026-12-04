@@ -58,7 +58,7 @@ config:
   markdownAutoWrap: false
 ---
 flowchart LR
-    UI["瀏覽器（React）<br/>學生、商家、管理員畫面<br/>購物車存在 IndexedDB"]
+    UI["瀏覽器（React）<br/>學生、商家、管理員畫面<br/>購物車存在 localStorage"]
     PX["proxy（Caddy）<br/>HTTPS"]
     subgraph APP["app（NestJS 單一程序）"]
         OR["Orders<br/>送單、狀態操作、查詢"]
@@ -95,7 +95,7 @@ flowchart LR
 | --- | --- |
 | 部署 | Docker Compose 單機：`proxy`（Caddy，提供 HTTPS）、`app`（NestJS，同時提供前端靜態檔）、`db`（PostgreSQL）、`mailpit` |
 | 後端 | Node.js + TypeScript + NestJS，單一程序，沒有背景工作 |
-| 前端 | React + TypeScript 響應式網站；購物車存在瀏覽器（DD-3） |
+| 前端 | React + TypeScript 響應式網站；購物車存在瀏覽器的 localStorage（DD-3） |
 | 瀏覽器 | 學生端：手機版 Chrome、Safari，寬度 360 px 以上；商家與管理端：桌面版 Chrome、Edge，寬度 1024 px 以上（NFR-004） |
 | 範圍限制 | 單一校園、僅繁體中文；沒有付款、退款、收款功能（DC-001、DC-002） |
 
@@ -139,15 +139,15 @@ flowchart LR
 #### DD-3 購物車只存在瀏覽器
 
 - **背景**：購物車不保留可用量（FR-011），而且送單時伺服器本來就要重新檢查（FR-013、FR-014）。
-- **決策**：IndexedDB 按學生保存購物車，待確認的送單綁定目前購物車，並以讀寫交易協調各分頁（3.3.2）。
+- **決策**：購物車與待確認的送單存在瀏覽器的 localStorage，以學生帳號區分；伺服器沒有購物車的資料表與 API。只處理單一分頁（3.3.2）。
 - **原則**：YAGNI、KISS。
-- **取捨**：換手機或清除瀏覽器資料後，購物車就不見了；價格變動要到送單時才會發現。
+- **取捨**：換手機或清除瀏覽器資料後，購物車就不見了；價格變動要到送單時才會發現。同一帳號在兩個分頁同時送出同一台購物車，會產生兩個識別，可能成立兩張訂單；學生可在待商家確認時取消多的一張。
 - **替代方案**：伺服器端購物車。可以跨裝置使用，但要多一張資料表、約五個 API，以及清理規則。
 
 #### DD-4 送單去重靠訂單表的唯一限制
 
 - **背景**：重複點擊與網路重送，不能成立兩張訂單（FR-015）。
-- **決策**：`orders` 對 `(student_id, submission_key)` 設唯一限制。同一學生以原 `Idempotency-Key` 重送已成立的訂單，回傳原訂單。待確認的識別按 3.3.2 查詢或重試，解除購物車綁定後只供查詢。
+- **決策**：`orders` 對 `(student_id, submission_key)` 設唯一限制。同一學生以原 `Idempotency-Key` 重送已成立的訂單，回傳原訂單。結果未確認的識別按 3.3.2 查詢或重試。
 - **原則**：KISS、YAGNI。
 - **取捨**：查不到已成立訂單時，原請求仍可能進行中。重送時若尚未成立，伺服器會重新檢查，有可能這次就成功（3.3.2）。
 - **替代方案**：另建送單處理紀錄表，保存成功與失敗的結果 24 小時（完整版 SAD 的做法），但要多一張表與到期清理。
@@ -573,10 +573,10 @@ config:
 classDiagram
     direction LR
     class StudentOrderController {
-        +submit(actor, key, expectedAccountId, body) HttpResponse
+        +submit(actor, key, body) HttpResponse
         +list(actor, page) OrderView[]
         +get(actor, id) OrderView
-        +getBySubmission(actor, key, expectedAccountId) HttpResponse
+        +getBySubmission(actor, key) HttpResponse
         +cancel(actor, id, expectedStatus) OrderView
     }
     class MerchantOrderController {
@@ -688,8 +688,8 @@ sequenceDiagram
     participant M as MenuForOrders
     participant DB as PostgreSQL
 
-    S->>C: POST /orders（Idempotency-Key、X-Expected-Account-Id）
-    Note over C: 已驗證學生、預期帳號與輸入
+    S->>C: POST /orders（Idempotency-Key）
+    Note over C: 已驗證學生與輸入
     C->>O: submitOrder(actor, key, request)
     O->>DB: 依 (student_id, submission_key) 查詢
     alt 已有訂單（重送）
@@ -728,7 +728,7 @@ sequenceDiagram
     end
 ```
 
-1. Controller 在呼叫 `submitOrder` 前依 3.3.4 驗證身分與預期帳號。`Idempotency-Key` 必須為 UUID，明細 1～20 筆，每筆數量 1～20、備註 0～100 字。
+1. Controller 在呼叫 `submitOrder` 前驗證輸入：`Idempotency-Key` 必須為 UUID，明細 1～20 筆，每筆數量 1～20、備註 0～100 字。
 2. `OrderService` 依 `(student_id, submission_key)` 查詢。已存在就回傳 `EXISTING` 與原 `OrderView`。
 3. 開交易呼叫 `reserveForOrder`。若回傳 `ok: false`，以 `commit: false` 結束交易，轉第 5 步。
 4. 逐筆取快照，保留數量與備註，用快照單價計算小計與合計。產生取餐碼，寫入 `orders`（待商家確認、含商家名稱快照）與 `order_items`。提交後回傳 `CREATED` 與新 `OrderView`。若違反送單識別唯一限制，回滾後轉第 5 步。
@@ -738,12 +738,11 @@ sequenceDiagram
 
 **前端恢復送單**（DD-3、DD-4）
 
-- IndexedDB 按帳號保存一個目前購物車（`cartId`、版本），送單紀錄以 `(accountId, submissionKey)` 為鍵。首次送出在同一讀寫交易核對帳號、`cartId` 與版本，只查綁定目前購物車的待確認紀錄。已有紀錄就查詢原識別；否則保存新 UUID、`cartId`、原內容與首次送出時間，凍結該車，提交後才發 POST。各分頁共用資料，舊分頁須重讀。
-- 逾時、斷線或 5xx 後保留紀錄，標記結果不明。重新整理、重新登入與恢復連線只發 `GET /orders/by-submission/:key` 查證。`getBySubmission` 以學生 `accountId` 和原識別呼叫 `findByKey`。404 表示當下查無，保留該識別與「結果待確認」。
-- 學生確認「以原內容重試，可能成立訂單」後，須在讀寫交易再核對目前 `cartId` 的綁定與首次送出時間，未滿 10 分鐘才可記錄重試並以原識別及內容發 POST；恰滿起只查詢。
-- 另行購買須確認前一單仍可能成立。在同一讀寫交易核對目前車與紀錄，將舊紀錄的 `cartId` 清空（只可查詢），並建立有新 `cartId` 的空購物車。已開始的請求可能晚到；各分頁此後不得以舊識別發起重送。舊紀錄的 404 可持續保留，新車可用自己的識別送出。
-- 依請求的帳號與識別在讀寫交易內重讀紀錄。POST 的 201／200 或查證的 200 刪除該紀錄，仍綁定目前 `cartId` 才清空該車並更新版本。仍綁定的首次 POST 若明確收到應用程式的 400／401／403／409，且從無結果不明或重試，可刪除紀錄、解凍購物車並更新版本，保留明細供修正。其餘回應只涉及原紀錄，已清除的紀錄不重建。舊 404 或遲到回應不得阻擋、修改或清空新車。
-- 登出或換帳號時通知同站各分頁撤下舊畫面。初次開頁、收到通知或遇到 401／403，先用 `GET /auth/me` 確認身分。原帳號紀錄留存，舊帳號回應不得套用到新帳號畫面（標頭契約見 3.3.4）。
+- 購物車與待確認的送單存在 localStorage，以學生帳號編號區分。開頁時先用 `GET /auth/me` 取得帳號，只讀該帳號的資料；登出時清除畫面，資料留給同一帳號下次登入。只處理單一分頁。
+- 第一次送出前產生 UUID，連同送出的內容與首次送出時間保存，再發 POST；送出期間按鈕停用，購物車不能修改。
+- 逾時、斷線或 5xx 時保留識別，標記「結果待確認」。重新整理、重新登入或恢復連線時，只用 `GET /orders/by-submission/:key` 查詢，不自動重送。`getBySubmission` 以學生 `accountId` 和原識別呼叫 `findByKey`；404 代表目前查不到，保留識別。
+- 學生確認「用原內容重試，可能成立訂單」後，首次送出未滿 10 分鐘才用原識別與內容重送；滿 10 分鐘起只能查詢。學生也可以放棄這次送單：清除識別，購物車恢復可修改，並提示到「我的訂單」確認原單是否成立。
+- 送單或查詢收到 201、200 時，清除識別並清空購物車。收到 400、409 時，如果從未結果不明，就清除識別、保留購物車供修正，再送時產生新識別；如果之前結果不明，原請求可能還在處理，保留識別繼續查詢。
 
 **送單日誌**：每次送單結束時寫一行日誌，成功與失敗都記：時間、`student_id`、`merchantId`、`submission_key`、HTTP 狀態碼，以及訂單編號（201、200）或錯誤碼（400、409）。學生反映「按了送出卻沒有訂單」時，依帳號與時間就能查出每次送單的結果。日誌不記取餐碼與電子郵件（NFR-001）。
 
@@ -763,8 +762,8 @@ sequenceDiagram
 
 | 介面 | 呼叫者 | 輸入 | 輸出 | 錯誤 |
 | --- | --- | --- | --- | --- |
-| `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）、`X-Expected-Account-Id`；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400、401、403；409 `MERCHANT_NOT_ACCEPTING`、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK` |
-| `GET /orders/by-submission/:key` | 學生 | `key` 為原送單識別（UUID），標頭 `X-Expected-Account-Id` | 200 `OrderView`；`Cache-Control: no-store`（含錯誤回應） | 400、401、403、404 尚未查到 |
+| `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400；409 `MERCHANT_NOT_ACCEPTING`、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK` |
+| `GET /orders/by-submission/:key` | 學生 | `key` 為原送單識別（UUID） | 200 `OrderView`；`Cache-Control: no-store`（含錯誤回應） | 400、404 尚未查到 |
 | `GET /orders`、`GET /orders/:id` | 學生 | `page` | 訂單、明細與取餐碼 | 404 |
 | `POST /orders/:id/cancel` | 學生 | `{ expectedStatus }` | 200 `OrderView` | 400、404、409 `ORDER_STATE_CHANGED` |
 | `GET /merchant/orders` | 商家 | `status`（可多個） | 所屬商家的 `MerchantOrderView` 清單 | 400 |
@@ -775,7 +774,6 @@ sequenceDiagram
 #### 3.3.4 元件安全設計
 
 - 學生依 `orders.student_id = actor.accountId`，商家依 `orders.merchant_id = actor.merchantId` 篩選。單筆查詢與狀態操作再比對 `orders.id`，查證則再比對 `orders.submission_key`。查無單筆訂單回 404。
-- 有 `X-Expected-Account-Id` 契約的端點先經 `AuthGuard` 驗證學生，再於讀寫訂單前比對標頭與 `Actor.accountId`。缺少或格式錯誤回 400，不符回 403 `ACCOUNT_MISMATCH`。SQL 的 `student_id` 取自 `Actor`。
 - 查證端點的 HTTP 層在驗證前套用 `Cache-Control: no-store`，含 404 與授權錯誤。
 - 取餐碼只出現在學生收到的回應中。商家只能輸入取餐碼，不能讀取；日誌也不記錄取餐碼（NFR-001）。
 - 商家收到的回應不含 `student_id` 與電子郵件（NFR-007）。
@@ -799,11 +797,11 @@ sequenceDiagram
 | FR-011 購物車 | 前端購物車（DD-3） | 前端元件測試：加入其他商家的商品前要確認；數量 0 與 21 被拒 |
 | FR-012 金額 | 伺服器重算小計與合計 | 合計等於小計總和 |
 | FR-014 整單檢查 | `submitOrder` 與 `reserveForOrder` 在同一個交易 | 每種失敗原因各寫一個整合測試，確認可用量不變，日誌有一行對應的錯誤碼 |
-| FR-015 同時送單 | 唯一限制、IndexedDB 讀寫交易 | 同識別並行 POST 都先查不到原單，分別測剩 1 份（檢查失敗）與剩 2 份（唯一限制衝突）。兩種都恰有一個 201、一個 200，主體皆為相同 `OrderView`，只扣一次。同帳號兩分頁送同一購物車只用一個識別 |
+| FR-015 同時送單 | 唯一限制 | 同識別並行 POST 都先查不到原單，分別測剩 1 份（檢查失敗）與剩 2 份（唯一限制衝突）。兩種都恰有一個 201、一個 200，主體皆為相同 `OrderView`，只扣一次 |
 | FR-015 已成立的送單 | `SubmitOrderResult` | 首送回 201，提交後用原識別重送回 200，兩者的主體皆為原格式 `OrderView`，可用量只扣一次 |
 | FR-015 結果查證 | 唯讀查詢、原識別重試 | 丟棄成功回應後重新整理，只發 GET 並找到原單；首送未達或回滾時，刷新得 404 且無新單。交易未提交時查到 404，提交後可查到同一單，中途保留識別。未滿 10 分鐘經確認用原識別重試；恰滿及超過時皆只查詢 |
-| FR-015 帳號與購物車 | `Actor`、待確認紀錄 | A 登出換 B，B 看不到 A 的紀錄與訂單，舊分頁用 A 的標頭回 403。A 再登入只查證原識別。首次確定拒絕可改購物車；逾時後重試回 409 或 401／403 仍保留識別 |
-| FR-015 另開購物車 | 原子解除綁定、依識別結案 | K1 始終回 404，確認另購後可用 K2 成功送單，K1 仍可查而各分頁均無法重送 K1。另測 K2 待確認時 K1 的 404、POST 201／200 或查證 200 晚到，K2 的紀錄與購物車均維持原值 |
+| FR-015 帳號與購物車 | `Actor`、待確認的送單 | A 登出換 B，B 看不到 A 的待確認送單與訂單；A 再登入只查詢原識別。首次送出收到 409 可修改購物車；結果待確認後重試收到 409 仍保留識別 |
+| FR-015 放棄送單 | 清除識別 | 放棄後購物車可修改，再送出使用新識別，舊識別不再重送 |
 | FR-016 狀態推進 | `OrderStateMachine`；鎖住訂單列 | 單元測試：轉換表中的每個轉換與不合法的轉換；整合測試：接單與學生取消競爭；兩個商家分頁從製作中分別備妥與取消。每組都只允許一次成功，另一方收到 409 |
 | FR-017 取消與拒單 | `applyCommand` 步驟 1、5 | 學生取消製作中的訂單被拒；商家沒填原因被拒；學生取消與商家拒單的 `cancelled_by` 分別為 `STUDENT`、`MERCHANT` |
 | FR-018 可用量處理 | `releasesStock`、依商品 `id` 加回 | 整合測試：取消或拒單只加回訂單商品的總量，同一商家與其他商家的商品維持原值；下架或可用量已設為 9,999 仍可加回；重複取消只加回一次 |
