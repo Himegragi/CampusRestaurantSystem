@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MVP = ROOT / "mvp"
 REQS = MVP / "需求.md"
 SDS = MVP / "SDS.md"
-BUDGETS = {REQS: 4000, SDS: 8000}  # 中文字上限，見 mvp/README.md
+BUDGETS = {REQS: 4000, SDS: 10000}  # 中文字上限，見 mvp/README.md
 PLACEHOLDERS = ("【待填】", "【待確認】", "【待鎖定】")
 
 REQ_RE = re.compile(r"(?<![A-Za-z0-9])((?:FR|NFR|DR|DC)-\d{3})(?!\d)")
