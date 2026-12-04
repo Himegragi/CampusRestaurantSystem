@@ -5,8 +5,8 @@
 | 項目 | 內容 |
 | --- | --- |
 | 文件名稱 | 校園點餐系統 軟體設計規格書（Software Design Specification）MVP 版 |
-| 版本 | v1.0 (初審) |
-| 日期 | 2026-12-02 |
+| 版本 | v1.1 (一致性檢查) |
+| 日期 | 2026-12-04 |
 | 團隊 | Sam 汪不小心腳踏兩條船 |
 | 作者 | Himegragi、gavin101213、effwe |
 | Git repo | https://github.com/Himegragi/CampusRestaurantSystem |
