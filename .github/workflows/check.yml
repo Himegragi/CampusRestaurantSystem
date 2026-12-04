@@ -1,0 +1,24 @@
+# 每次 PR 與 push 到 main 時，執行 MVP 文件檢查與單元測試；執行紀錄就是 HW5 Part B 的測試證據（CI log）。
+name: 檢查
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 單元測試
+        run: node --test "mvp/**/*.test.ts"
+      - name: MVP 文件檢查
+        run: python3 scripts/check_mvp.py

@@ -29,4 +29,7 @@
 | --- | --- |
 | `python scripts/check_mvp.py` | 檢查需求對應、連結、圖的標題、`mvp/diagrams/` 與 SDS 的圖是否一致、字數上限與待填數量 |
 | `python scripts/check_mvp.py --write-diagrams` | 改了 SDS 的圖之後，重新產生 `mvp/diagrams/*.mmd` |
+| `node --test "mvp/**/*.test.ts"` | 執行單元測試（Node.js 24 以上） |
+
+PR 與 push 到 main 時，GitHub Actions（[check.yml](../.github/workflows/check.yml)）會自動執行單元測試與 `check_mvp.py`，紀錄在 repo 的 Actions 頁面。
 | `python scripts/build_sds_docx.py --source mvp/SDS.md --appendix mvp/審查紀錄.md --appendix mvp/審查.md --out build/SDS_MVP.docx` | 繳交前轉成 Word，附錄附上審查紀錄與 prompt（需要 pandoc 與 Node.js） |
