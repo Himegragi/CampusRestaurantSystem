@@ -86,8 +86,8 @@ flowchart LR
 | `Clock` | `now()` 取得伺服器時間（`Asia/Taipei`，DR-002）；測試時換成固定時間。SQL 不直接用 `now()`，時間一律由 `Clock` 傳入 | Identity、Orders |
 | `EmailSender` | `send(to, subject, text)`；模擬交付時寄到 Mailpit | Identity |
 | Repository 慣例 | 需要鎖列，或必須和其他寫入一起成敗的方法，第一個參數是 `Tx`；其他方法直接使用連線池 | 全部 |
-| 錯誤格式 | 回應 `{ code, message, details? }`；HTTP 狀態與錯誤碼見各元件的 3.x.3 | 全部 |
-| 前端畫面狀態 | 每個操作都顯示載入中、成功或失敗；伺服器回應前不顯示成功；斷線時顯示「連線中斷，結果未確認」（NFR-006） | 前端 |
+| 錯誤格式 | 回應 `{ code, message, details? }`，前端直接顯示 `message`；`message`、`details` 不回顯驗證碼與取餐碼。HTTP 狀態與錯誤碼見各元件的 3.x.3 | 全部 |
+| 前端畫面狀態 | 每個操作都顯示載入中、成功或失敗；伺服器回應前不顯示成功；斷線時顯示「連線中斷，結果未確認」（NFR-006）。商品名稱、備註與原因以純文字顯示，不使用 `dangerouslySetInnerHTML`（NFR-001） | 前端 |
 
 ### 2.3 執行環境
 
@@ -139,9 +139,9 @@ flowchart LR
 #### DD-3 購物車只存在瀏覽器
 
 - **背景**：購物車不保留可用量（FR-011），而且送單時伺服器本來就要重新檢查（FR-013、FR-014）。
-- **決策**：購物車與待確認的送單存在瀏覽器的 localStorage，以學生帳號區分；伺服器沒有購物車的資料表與 API。只處理單一分頁（3.3.2）。
+- **決策**：購物車與待確認的送單存在瀏覽器的 localStorage，以學生帳號區分；伺服器沒有購物車的資料表與 API。各分頁共用同一份資料，送出時重讀（3.3.2）。
 - **原則**：YAGNI、KISS。
-- **取捨**：換手機或清除瀏覽器資料後，購物車就不見了；價格變動要到送單時才會發現。同一帳號在兩個分頁同時送出同一台購物車，會產生兩個識別，可能成立兩張訂單；學生可在待商家確認時取消多的一張。
+- **取捨**：換手機或清除瀏覽器資料後，購物車就不見了；價格變動要到送單時才會發現。兩個分頁幾乎同時按下送出時，仍可能產生兩個識別、成立兩張訂單；學生可在待商家確認時取消多的一張。
 - **替代方案**：伺服器端購物車。可以跨裝置使用，但要多一張資料表、約五個 API，以及清理規則。
 
 #### DD-4 送單去重靠訂單表的唯一限制
@@ -157,7 +157,7 @@ flowchart LR
 - **背景**：狀態改變後，10 秒內就要在畫面上看到（FR-023）。
 - **決策**：訂單頁每 5 秒重新查詢一次，不使用 WebSocket 或推播。
 - **原則**：KISS、YAGNI。
-- **取捨**：開著的頁面越多，資料庫的讀取量越大；狀態最多延遲 5 秒才出現。
+- **取捨**：開著的頁面越多，資料庫的讀取量越大；狀態最多約 9 秒才出現（5 秒間隔加 4 秒逾時）。
 - **替代方案**：WebSocket 或 Server-Sent Events。更即時，但要處理連線管理與斷線重連。
 
 #### HO-1 保留給人類決定：MVP 不做取餐時段
@@ -180,17 +180,17 @@ flowchart LR
 | --- | --- |
 | `AuthController` | `POST /auth/code`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me` |
 | `AccountAdminController` | `GET /admin/accounts`、`POST /admin/accounts`（管理員） |
-| `LoginService` | `requestCode(email)` 寄碼並回傳 `RequestCodeResult`；`login(email, code)` 驗證並建立 Session；`logout(sessionId)` |
+| `LoginService` | `requestCode(email)` 寄碼並回傳 `RequestCodeResult`；`login(email, code)` 驗證、建立 Session，回傳 `LoginResult`（Session 與角色）；`logout(sessionId)` |
 | `LoginCodeRepository` | `lockForIssue` 序列化同信箱的寄碼，`lockByEmail` 鎖住驗證碼列（`OptionalLoginCode` 為列或 `null`）；`issue` 覆寫並回傳 `sent_at`，`findSentAt` 讀取已提交的 `sent_at`；`recordFailure`、`markUsed` 更新兌換結果 |
 | `LoginCodeCheck` | 可獨立測試的純函式 `checkCode`，回傳 `CodeCheckResult`（`INVALID`、`MISMATCH`、`MATCH`） |
 | `AccountService` | `listAccounts()`、`createAccount(input)`、`getProfile(accountId)`；`findOrCreateStudent(tx, email)` |
-| `SessionStore` | `create(tx, accountId)`、`resolve(sessionId)`、`revoke(sessionId)` |
+| `SessionStore` | `create(tx, accountId, now)`、`resolve(sessionId, now)`、`revoke(sessionId)` |
 | `AuthGuard` | 從 cookie 取得 Session，產生 `Actor`；搭配 `@Roles(...)` 指定允許的角色 |
 | `Actor`（值物件） | 依角色分成 `StudentActor`、`MerchantActor`、`AdminActor`，都有 `accountId`、`role`；只有 `MerchantActor` 有 `merchantId`，而且不可為空。需要商家編號的方法只收 `MerchantActor` |
 
 | 資料表 | 欄位 |
 | --- | --- |
-| `accounts` | `id`、`email`（唯一）、`role`（`STUDENT`／`MERCHANT`／`ADMIN`）、`merchant_id`（唯一，可為空，外鍵指向 `merchants`） |
+| `accounts` | `id`、`email`（唯一）、`role`（`STUDENT`／`MERCHANT`／`ADMIN`）、`merchant_id`（唯一，可為空，外鍵指向 `merchants`）；CHECK：只有 `MERCHANT` 有 `merchant_id` |
 | `login_codes` | `email`（主鍵）、`code_hash`、`sent_at`、`expires_at`、`failed_attempts`、`used_at` |
 | `sessions` | `id`（256 位元隨機值）、`account_id`、`expires_at` |
 
@@ -216,7 +216,7 @@ classDiagram
     }
     class LoginService {
         +requestCode(email) RequestCodeResult
-        +login(email, code) Session
+        +login(email, code) LoginResult
         +logout(sessionId) void
     }
     class LoginCodeCheck {
@@ -244,8 +244,8 @@ classDiagram
         +findOrCreateStudent(tx, email) Account
     }
     class SessionStore {
-        +create(tx, accountId) Session
-        +resolve(sessionId) Actor
+        +create(tx, accountId, now) Session
+        +resolve(sessionId, now) Actor
         +revoke(sessionId) void
     }
     class AuthGuard {
@@ -283,6 +283,7 @@ classDiagram
     LoginService --> EmailSender
     LoginService --> Clock
     AuthGuard --> SessionStore
+    AuthGuard --> Clock
     AuthGuard ..> Actor : 產生
     MailpitEmailSender ..|> EmailSender
 ```
@@ -293,7 +294,7 @@ classDiagram
 
 1. `requestCode`：正規化信箱，以 `crypto.randomInt` 產生 6 位數字，並算出 HMAC-SHA256（伺服器密鑰）。在 `Db.transaction` 內呼叫 `lockForIssue`，先以正規化信箱的固定雜湊取得 `pg_advisory_xact_lock`（含缺列），再以另一句 `SELECT … FOR UPDATE` 讀取並鎖住既有列。取得鎖後才取 `now = Clock.now()`。
    - 有列且 `now < sent_at + 60 秒`：以 `commit: false` 結束，回傳 429，保留舊碼且不寄信。
-   - 缺列或已滿 60 秒：`issue` 以 UPSERT 設 `sent_at = now`、`expires_at = now + 10 分鐘`、`failed_attempts = 0`、`used_at = NULL`，覆寫雜湊並回傳寫入的 `sent_at`。提交後才寄信，成功回傳 202。寄信失敗回傳 503，寫入與冷卻仍生效。
+   - 缺列或已滿 60 秒：`issue` 以 UPSERT 設 `sent_at = now`、`expires_at = now + 10 分鐘`、`failed_attempts = 0`、`used_at = NULL`，覆寫雜湊並回傳寫入的 `sent_at`；新碼與舊碼相同就重新產生。提交後才寄信，成功回傳 202。寄信失敗回傳 503，寫入與冷卻仍生效。
    - 回傳 429 或 503 前，以新的讀取查詢 `findSentAt` 取得該信箱最新已提交的 `sent_at`，再取一次 `Clock.now()`。`RequestCodeResult` 帶寄碼結果（`CODE_SENT`／`RESEND_TOO_SOON`／`EMAIL_SEND_FAILED`），後兩種附 `retryAfterSeconds`，由 `AuthController` 設定 `Retry-After`（3.1.3）。並行重寄若已提交新版，就以新版的時間計算。
 2. `login`：在同一交易內，`lockByEmail` 以 `SELECT … FOR UPDATE` 取得驗證碼列或 `null`。鎖列後取 `now = Clock.now()`，用 `checkCode(row, codeHash, now)` 判斷：
    - `INVALID`：缺列、已使用、`now >= expires_at` 或已錯 5 次。不寫入，`commit: false` 後回傳 422 `CODE_INVALID`。
@@ -306,7 +307,7 @@ classDiagram
 
 **受保護請求**（FR-002）：`AuthGuard` 讀取 cookie `sid`，查詢尚未到期的 Session 與對應帳號。找不到就回傳 401；角色不在 `@Roles` 的允許清單中就回傳 403；通過後把 `Actor` 交給 controller。資料歸屬由各元件把 `Actor` 的 `accountId`、`merchantId` 加進查詢條件來檢查（3.2.4、3.3.4）。
 
-**建立帳號**（FR-002）：管理員送出 `{ email, role, merchantId? }`，`role` 只能是 `MERCHANT` 或 `ADMIN`；建立 `MERCHANT` 時必須帶 `merchantId`。資料庫的唯一限制會擋住重複的信箱（`EMAIL_TAKEN`），以及同一商家的第二個帳號（`MERCHANT_HAS_ACCOUNT`）；`merchantId` 不存在時外鍵限制失敗，回傳 404。學生帳號只能在登入時自動建立。管理員用 `GET /admin/accounts` 查看已建立的商家與管理員帳號。第一位管理員在部署時用 `npm run seed:admin` 建立，信箱取自環境變數 `FIRST_ADMIN_EMAIL`。
+**建立帳號**（FR-002）：管理員送出 `{ email, role, merchantId? }`，`role` 只能是 `MERCHANT` 或 `ADMIN`；`MERCHANT` 必須帶 `merchantId`，`ADMIN` 不能帶，否則回傳 400。資料庫的唯一限制會擋住重複的信箱（`EMAIL_TAKEN`），以及同一商家的第二個帳號（`MERCHANT_HAS_ACCOUNT`）；`merchantId` 不存在時外鍵限制失敗，回傳 404。學生帳號只能在登入時自動建立。管理員用 `GET /admin/accounts` 查看已建立的商家與管理員帳號。第一位管理員在部署時用 `npm run seed:admin` 建立，信箱取自環境變數 `FIRST_ADMIN_EMAIL`。
 
 #### 3.1.3 介面
 
@@ -347,9 +348,9 @@ classDiagram
 | 需求 | 負責的設計 | 驗證方式 |
 | --- | --- | --- |
 | FR-001 驗證碼兌換 | `checkCode`、列鎖 | 單元測試涵蓋三種結果，含缺列、已用、恰好到期與已錯 5 次。整合測試確認無效不寫入、前 5 次有效輸錯各提交一次、第 6 次不再加計；兩次同時兌換僅一次建立 Session |
-| FR-001 寄碼 | `lockForIssue`、`sent_at`、`Retry-After` | 用可推進的 `Clock`：59.5 秒重寄回 429／`1`，恰滿 60 秒可重寄，舊碼作廢，新碼可登入一次（舊碼已用時也相同）。兩個首次並行請求只寫入並寄出一次，另一個回 429／`60`；等待鎖跨過 60 秒後可寄。寄信在 45 秒失敗回 503／`15`，到 60 秒才產生回應則帶 `0`；429 到冷卻已滿才產生回應也帶 `0`。第 60 秒另一請求已重寄、第 65 秒舊寄信失敗時，503 帶 `55`。前端重新開頁收到 429 後以標頭倒數 |
-| FR-002 角色與授權 | `AuthGuard`、`@Roles`；`accounts.merchant_id` 唯一限制 | 以三種角色呼叫每個端點；修改請求中的編號；為同一商家建立第二個帳號會被拒；以含大寫的信箱建立商家帳號後，用小寫信箱登入得到商家角色 |
-| NFR-001 安全 | 3.1.4、3.1.5 | 檢查 cookie 屬性；搜尋日誌，確認沒有驗證碼 |
+| FR-001 寄碼 | `lockForIssue`、`sent_at`、`Retry-After` | 用可推進的 `Clock`：59.5 秒重寄回 429／`1`，恰滿 60 秒可重寄，舊碼作廢，新碼可登入一次（舊碼已用時也相同）；亂數先產生舊碼時會重抽。兩個首次並行請求只寫入並寄出一次，另一個回 429／`60`；等待鎖跨過 60 秒後可寄。寄信在 45 秒失敗回 503／`15`，到 60 秒才產生回應則帶 `0`；429 到冷卻已滿才產生回應也帶 `0`。第 60 秒另一請求已重寄、第 65 秒舊寄信失敗時，503 帶 `55`。前端重新開頁收到 429 後以標頭倒數 |
+| FR-002 角色與授權 | `AuthGuard`、`@Roles`；`accounts.merchant_id` 唯一限制 | 以三種角色呼叫每個端點；修改請求中的編號；為同一商家建立第二個帳號、建立管理員帳號時帶 `merchantId` 都會被拒；以含大寫的信箱建立商家帳號後，用小寫信箱登入得到商家角色 |
+| NFR-001 安全 | 3.1.4、3.1.5 | 檢查 cookie 屬性；搜尋日誌與錯誤回應，確認沒有驗證碼與取餐碼；商品名稱、備註與原因含 `<script>` 時照原字顯示 |
 
 ### 3.2 菜單元件（Menu）
 
@@ -360,8 +361,8 @@ classDiagram
 | 類別 | 職責 |
 | --- | --- |
 | `MerchantAdminController` | `POST /admin/merchants`、`PATCH /admin/merchants/:id`（管理員） |
-| `MerchantSelfController` | `GET /merchant/me`、`PATCH /merchant/accepting`，以 `actor.merchantId` 作為 `merchants.id` |
-| `ProductController` | `GET /merchant/products`、`POST /merchant/products`、`PATCH /merchant/products/:id`，以 `actor.merchantId` 作為 `products.merchant_id` |
+| `MerchantSelfController` | `GET /merchant/me`、`PATCH /merchant/accepting`（商家） |
+| `ProductController` | `GET /merchant/products`、`POST /merchant/products`、`PATCH /merchant/products/:id`（商家） |
 | `PublicMenuController` | `GET /merchants`、`GET /merchants/:id/menu`（不需登入） |
 | `MenuService` | 以上操作的業務規則與欄位驗證 |
 | `MenuForOrders`（介面） | `reserveForOrder(tx, request)`、`releaseForOrder(tx, lines)`；只給 Orders 使用。`ReserveResult` 是 `ReserveOk` 或 `ReserveRejected`，以 `ok` 區分 |
@@ -371,7 +372,7 @@ classDiagram
 | 資料表 | 欄位 |
 | --- | --- |
 | `merchants` | `id`（主鍵）、`name`、`location`、`pickup_instructions`、`accepting`（預設 false） |
-| `products` | `id`（主鍵）、`merchant_id`、`name`、`unit_price`（CHECK 1～9999）、`listed`、`available`（CHECK ≥ 0）、`updated_at` |
+| `products` | `id`（主鍵）、`merchant_id`、`name`、`unit_price`（CHECK 1～9999）、`listed`、`available`（CHECK ≥ 0） |
 
 ```mermaid
 ---
@@ -433,6 +434,7 @@ classDiagram
         +products
     }
     class MerchantRepository {
+        +listAll() Merchant[]
         +findById(id) Merchant
         +lockShared(tx, id) Merchant
         +insert(input) MerchantId
@@ -495,7 +497,7 @@ classDiagram
 | `POST /merchant/products` | 商家 | `{ name, unitPrice, available, listed? }` | 201 所屬商家的商品 | 400 |
 | `PATCH /merchant/products/:id` | 商家 | 上述欄位，可只送部分 | 200 所屬商家的指定商品 | 400、404 |
 | `GET /merchants` | 任何人 | — | `[{ id, name, location, accepting }]` | — |
-| `GET /merchants/:id/menu` | 任何人 | — | 商家資料與上架商品 `[{ id, name, unitPrice, available }]` | 404 |
+| `GET /merchants/:id/menu` | 任何人 | — | `{ id, name, location, pickupInstructions, accepting, products: [{ id, name, unitPrice, available }] }`，只含上架商品；管理員編輯商家時也用它讀取原值 | 404 |
 | `reserveForOrder` | Orders | 見 3.2.2 | `{ ok: true, merchantName, snapshotsByProductId }` 或 `{ ok: false, code, products }` | 業務拒絕用回傳值表示；資料庫錯誤照常拋出 |
 | `releaseForOrder` | Orders | `[{ productId, quantity }]` | — | — |
 
@@ -505,8 +507,7 @@ classDiagram
 
 - `GET /merchant/me` 與 `PATCH /merchant/accepting` 以 `merchants.id = actor.merchantId` 讀寫商家列。
 - 商品列表以 `products.merchant_id = actor.merchantId` 篩選；更新再加 `products.id = :id`。新增的 `products.merchant_id` 取自 `actor.merchantId`。各端點的商家編號皆來自 `AuthGuard` 產生的 `MerchantActor`。
-- 欄位長度與數值範圍先在 `MenuService` 驗證，資料庫的 CHECK 再擋一次。可用量的上限 9,999 只限制商家輸入；資料庫只檢查 `available >= 0`，加回後可以超過 9,999，拒單與取消不會因此失敗。
-- 前端以純文字顯示商品名稱，不使用 `dangerouslySetInnerHTML`（NFR-001）。
+- 欄位長度與數值範圍先在 `MenuService` 驗證，資料庫的 CHECK 再擋一次。可用量的上限 9,999 只限制商家輸入；資料庫只檢查 `available >= 0`，加回後可以超過 9,999，拒單與取消不會因此失敗（FR-009）。
 
 #### 3.2.5 介面安全設計
 
@@ -523,10 +524,10 @@ classDiagram
 | 需求 | 負責的設計 | 驗證方式 |
 | --- | --- | --- |
 | FR-002 商家資料歸屬 | 3.2.4 各表條件 | 以 A 商家讀自身資料、切換接單及列出商品，確認 B 商家不受影響。以 A 新增的商品歸 A；夾帶 B 編號也不能寫入 B。更新 A 指定商品時，同商家的其他商品不變；指定 B 商品回 404 |
-| FR-004 商家資料 | `MenuService.createMerchant`、`updateMerchant` | 建立後讀回的資料正確；名稱空白或 31 字被拒；新商家的 `accepting` 為 false |
-| FR-005 接單開關 | `merchants.accepting`；`reserveForOrder` 步驟 1 | 暫停接單後送單，得到 `MERCHANT_NOT_ACCEPTING`；整合測試：送單交易鎖住商家時切換暫停，暫停在送單提交後才完成，之後的送單被拒 |
+| FR-004 商家資料 | `MenuService.createMerchant`、`updateMerchant` | 建立後用 `GET /merchants/:id/menu` 讀回的資料（含取餐說明）正確；名稱空白或 31 字被拒；新商家的 `accepting` 為 false |
+| FR-005 接單開關 | `merchants.accepting`；`reserveForOrder` 步驟 1 | 暫停接單後送單，得到 `MERCHANT_NOT_ACCEPTING`；整合測試：送單交易鎖住商家時切換暫停，暫停在送單提交後才完成，之後的送單被拒；反向：暫停先更新、尚未提交時送單等待，暫停提交後該筆得到 409，訂單數與可用量不變 |
 | FR-007 商品 | `MenuService` 驗證；學生菜單只回傳上架商品 | 單價 0、-1、10000、1.5 被拒；下架商品不在菜單中，送單得到 `PRODUCT_UNAVAILABLE` |
-| FR-009 可用量 | `StockReservation` 依序鎖列、加總後依商品 `id` 扣減，CHECK ≥ 0 | 單元測試合併數量。整合測試中兩人搶最後 1 份僅一人成功；多筆同商品明細按總量只扣該商品，同一商家與其他商家的商品（含可用量為 0）維持原值 |
+| FR-009 可用量 | `StockReservation` 依序鎖列、加總後依商品 `id` 扣減，CHECK ≥ 0 | 單元測試合併數量。整合測試中兩人搶最後 1 份僅一人成功；多筆同商品明細按總量只扣該商品，同一商家與其他商家的商品（含可用量為 0）維持原值；商家輸入 10000 被拒、9999 可以儲存 |
 | FR-013 送單前再確認 | `reserveForOrder` 比對名稱與單價 | 同商品兩筆預期單價 50、60，現價 60：整單回傳 `PRICE_CHANGED` 且庫存不變；兩筆均確認後保留各自備註並按總數扣減 |
 
 ### 3.3 訂單元件（Orders）
@@ -543,7 +544,7 @@ classDiagram
 | `SubmitOrderResult` | `kind` 為 `CREATED` 或 `EXISTING` 時附 `order: OrderView`，`REJECTED` 時附業務失敗原因 |
 | `OrderStateMachine` | 純函式（圖中的 `OptionalOrderStatus` 表示 `OrderStatus` 或 `null`）：`next(status, expectedStatus, action, role)` 回傳新狀態或 `null`；`releasesStock(from, to)` |
 | `PickupCodeGenerator` | 產生 4 位數字的取餐碼 |
-| `OrderRepository` | 執行 SQL；`findByKey` 依學生與送單識別讀取訂單及明細（`OptionalOrder` 為訂單或 `null`） |
+| `OrderRepository` | 執行 SQL；讀取訂單的方法都連同明細回傳（`OptionalOrder` 為訂單或 `null`）。`listForMerchant` 不選取 `pickup_code` 與 `student_id` |
 
 | 資料表 | 欄位 |
 | --- | --- |
@@ -607,6 +608,9 @@ classDiagram
     }
     class OrderRepository {
         +findByKey(studentId, key) OptionalOrder
+        +listForStudent(studentId, page) Order[]
+        +findForStudent(studentId, id) OptionalOrder
+        +listForMerchant(merchantId, statuses) MerchantOrderRow[]
         +lockOwned(tx, id, owner) Order
         +insert(tx, order, items) Order
         +updateStatus(tx, id, change) void
@@ -738,13 +742,14 @@ sequenceDiagram
 
 **前端恢復送單**（DD-3、DD-4）
 
-- 購物車與待確認的送單存在 localStorage，以學生帳號編號區分。開頁時先用 `GET /auth/me` 取得帳號，只讀該帳號的資料；登出時清除畫面，資料留給同一帳號下次登入。只處理單一分頁。
+- 購物車與待確認的送單存在 localStorage，以學生帳號編號區分。開頁時先用 `GET /auth/me` 取得帳號，只讀該帳號的資料；登出時清除畫面，資料留給同一帳號下次登入。
+- 按下送出時先用 `GET /auth/me` 確認帳號與畫面相同，不同就重新載入頁面；再從 localStorage 重讀購物車與待確認的識別，不用畫面上的舊資料：已有待確認的識別就沿用並查詢結果；購物車已清空就不送出。各分頁因此共用同一個識別。
 - 第一次送出前產生 UUID，連同送出的內容與首次送出時間保存，再發 POST；送出期間按鈕停用，購物車不能修改。
 - 逾時、斷線或 5xx 時保留識別，標記「結果待確認」。重新整理、重新登入或恢復連線時，只用 `GET /orders/by-submission/:key` 查詢，不自動重送。`getBySubmission` 以學生 `accountId` 和原識別呼叫 `findByKey`；404 代表目前查不到，保留識別。
 - 學生確認「用原內容重試，可能成立訂單」後，首次送出未滿 10 分鐘才用原識別與內容重送；滿 10 分鐘起只能查詢。學生也可以放棄這次送單：清除識別，購物車恢復可修改，並提示到「我的訂單」確認原單是否成立。
 - 送單或查詢收到 201、200 時，清除識別並清空購物車。收到 400、409 時，如果從未結果不明，就清除識別、保留購物車供修正，再送時產生新識別；如果之前結果不明，原請求可能還在處理，保留識別繼續查詢。
 
-**送單日誌**：每次送單結束時寫一行日誌，成功與失敗都記：時間、`student_id`、`merchantId`、`submission_key`、HTTP 狀態碼，以及訂單編號（201、200）或錯誤碼（400、409）。學生反映「按了送出卻沒有訂單」時，依帳號與時間就能查出每次送單的結果。日誌不記取餐碼與電子郵件（NFR-001）。
+**送單日誌**：每次送單結束時寫一行日誌，成功與失敗都記：時間、`student_id`、`merchantId`、`submission_key`、HTTP 狀態碼，以及訂單編號（201、200）或錯誤碼（400、409；5xx 記 `INTERNAL_ERROR`），請求缺少的欄位留空。日誌由 `StudentOrderController` 在回應前寫入，例外也會寫。學生反映「按了送出卻沒有訂單」時，依帳號與時間就能查出每次送單的結果。日誌不記取餐碼與電子郵件（NFR-001）。
 
 **狀態操作**（`applyCommand`；FR-016～020）
 
@@ -756,13 +761,13 @@ sequenceDiagram
 
 接單與學生取消同時送出時，後到的請求會在步驟 1 等待，之後讀到新狀態，在步驟 2 被拒（FR-016）。重複送出取消也會在步驟 2 被拒，所以可用量只會加回一次（FR-018）。操作成功但回應遺失時，重送會得到 409 與目前狀態，前端收到 409 就重新載入訂單、顯示實際狀態。
 
-**查詢與自動更新**（FR-021、023）：學生用 `GET /orders` 查詢訂單（由新到舊，每頁 20 筆），用 `GET /orders/:id` 查看單筆訂單（含取餐碼）。商家用 `GET /merchant/orders?status=…` 查詢，預設顯示待商家確認、製作中與可取餐；商家查詢的 SQL 不選取 `pickup_code` 與 `student_id`，回應的 `MerchantOrderView` 不含取餐碼與學生資料。訂單頁每 5 秒重新查詢一次（DD-5），由共用的 `usePolling` 負責：上一個請求還沒回來就跳過這一次，回應不會亂序；切換篩選條件或離開頁面時停止計時，並丟棄舊請求的回應；分頁回到前景或網路恢復時立刻查詢一次。
+**查詢與自動更新**（FR-021、023）：學生用 `GET /orders` 查詢訂單（由新到舊，每頁 20 筆），用 `GET /orders/:id` 查看單筆訂單（含取餐碼）。商家用 `GET /merchant/orders?status=…` 查詢，預設顯示待商家確認、製作中與可取餐；商家查詢的 SQL 不選取 `pickup_code` 與 `student_id`，回應的 `MerchantOrderView` 不含取餐碼與學生資料。訂單頁每 5 秒重新查詢一次（DD-5），由共用的 `usePolling` 負責：上一個請求還沒回來就跳過這一次，回應不會亂序；每個請求 4 秒逾時（`AbortController`），連續兩次失敗就顯示「連線中斷，狀態可能不是最新」，成功後消失；切換篩選條件或離開頁面時停止計時，並丟棄舊請求的回應；分頁回到前景或網路恢復時立刻查詢一次。
 
 #### 3.3.3 介面
 
 | 介面 | 呼叫者 | 輸入 | 輸出 | 錯誤 |
 | --- | --- | --- | --- | --- |
-| `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400；409 `MERCHANT_NOT_ACCEPTING`、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK` |
+| `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400；409 `MERCHANT_NOT_ACCEPTING`（`message` 為「商家目前不接單」）、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK` |
 | `GET /orders/by-submission/:key` | 學生 | `key` 為原送單識別（UUID） | 200 `OrderView`；`Cache-Control: no-store`（含錯誤回應） | 400、404 尚未查到 |
 | `GET /orders`、`GET /orders/:id` | 學生 | `page` | 訂單、明細與取餐碼 | 404 |
 | `POST /orders/:id/cancel` | 學生 | `{ expectedStatus }` | 200 `OrderView` | 400、404、409 `ORDER_STATE_CHANGED` |
@@ -796,11 +801,11 @@ sequenceDiagram
 | FR-010 訂單快照 | `orders.merchant_name` 與 `order_items` 的快照欄位 | 訂單成立後修改商品名稱與單價，訂單內容不變 |
 | FR-011 購物車 | 前端購物車（DD-3） | 前端元件測試：加入其他商家的商品前要確認；數量 0 與 21 被拒 |
 | FR-012 金額 | 伺服器重算小計與合計 | 合計等於小計總和 |
-| FR-014 整單檢查 | `submitOrder` 與 `reserveForOrder` 在同一個交易 | 每種失敗原因各寫一個整合測試，確認可用量不變，日誌有一行對應的錯誤碼 |
+| FR-014 整單檢查 | `submitOrder` 與 `reserveForOrder` 在同一個交易 | 每種失敗原因各寫一個整合測試，確認可用量不變，日誌有一行對應的錯誤碼；模擬資料庫錯誤時，日誌有一行 `INTERNAL_ERROR` 與原識別 |
 | FR-015 同時送單 | 唯一限制 | 同識別並行 POST 都先查不到原單，分別測剩 1 份（檢查失敗）與剩 2 份（唯一限制衝突）。兩種都恰有一個 201、一個 200，主體皆為相同 `OrderView`，只扣一次 |
 | FR-015 已成立的送單 | `SubmitOrderResult` | 首送回 201，提交後用原識別重送回 200，兩者的主體皆為原格式 `OrderView`，可用量只扣一次 |
 | FR-015 結果查證 | 唯讀查詢、原識別重試 | 丟棄成功回應後重新整理，只發 GET 並找到原單；首送未達或回滾時，刷新得 404 且無新單。交易未提交時查到 404，提交後可查到同一單，中途保留識別。未滿 10 分鐘經確認用原識別重試；恰滿及超過時皆只查詢 |
-| FR-015 帳號與購物車 | `Actor`、待確認的送單 | A 登出換 B，B 看不到 A 的待確認送單與訂單；A 再登入只查詢原識別。首次送出收到 409 可修改購物車；結果待確認後重試收到 409 仍保留識別 |
+| FR-015 帳號與購物車 | `Actor`、待確認的送單 | A 登出換 B，B 看不到 A 的待確認送單與訂單；A 再登入只查詢原識別；分頁 2 改用 B 登入後，分頁 1 按送出會重新載入而不送出。分頁 1 送出後，分頁 2 再按送出沿用同一識別；訂單成立後，分頁 2 讀到空購物車而不送出。首次送出收到 409 可修改購物車；結果待確認後重試收到 409 仍保留識別 |
 | FR-015 放棄送單 | 清除識別 | 放棄後購物車可修改，再送出使用新識別，舊識別不再重送 |
 | FR-016 狀態推進 | `OrderStateMachine`；鎖住訂單列 | 單元測試：轉換表中的每個轉換與不合法的轉換；整合測試：接單與學生取消競爭；兩個商家分頁從製作中分別備妥與取消。每組都只允許一次成功，另一方收到 409 |
 | FR-017 取消與拒單 | `applyCommand` 步驟 1、5 | 學生取消製作中的訂單被拒；商家沒填原因被拒；學生取消與商家拒單的 `cancelled_by` 分別為 `STUDENT`、`MERCHANT` |
@@ -808,7 +813,7 @@ sequenceDiagram
 | FR-019 取餐碼 | `PickupCodeGenerator`；`complete` 比對取餐碼 | 錯誤的取餐碼得到 422；檢查商家清單與每個成功操作的 HTTP 回應，皆無取餐碼及學生識別欄位 |
 | FR-020 未取 | `uncollected` 操作 | 只有可取餐的訂單可以標記未取 |
 | FR-021 訂單查詢 | 查詢條件中的 `student_id`、`merchant_id` | 列表只含所屬訂單；以他人的編號查單筆或操作回 404 |
-| FR-023 自動更新 | 前端每 5 秒輪詢（`usePolling`） | 從狀態改變提交到另一端畫面更新，量測不超過 10 秒（頁面在前景）；切換篩選條件後，舊請求的回應不覆蓋畫面 |
+| FR-023 自動更新 | 前端每 5 秒輪詢（`usePolling`） | 從狀態改變提交到另一端畫面更新，量測不超過 10 秒（頁面在前景），學生看商家接單、商家看新訂單兩個方向都測；請求卡住時 4 秒後放棄，下一次照常查詢；切換篩選條件後，舊請求的回應不覆蓋畫面 |
 | NFR-002 一致性 | 交易、列鎖、唯一限制、CHECK | 同 FR-009、FR-015 的並行測試 |
 | NFR-007 隱私 | `MerchantOrderView` 不含學生資料 | 檢查商家端回應的欄位 |
 
