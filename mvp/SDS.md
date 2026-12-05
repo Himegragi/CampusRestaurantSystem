@@ -1,12 +1,12 @@
 # 校園點餐系統 軟體設計規格書（SDS）
 
-> SDS 草稿｜MVP 版 v1.0｜2026-12-02｜需求依據：[MVP 需求](./需求.md)
+> SDS 草稿｜MVP 版 v1.2｜2026-12-05｜需求依據：[MVP 需求](./需求.md)
 
 | 項目 | 內容 |
 | --- | --- |
 | 文件名稱 | 校園點餐系統 軟體設計規格書（Software Design Specification）MVP 版 |
-| 版本 | v1.1 (一致性檢查) |
-| 日期 | 2026-12-04 |
+| 版本 | v1.2 (一致性檢查) |
+| 日期 | 2026-12-05 |
 | 團隊 | Sam 汪不小心腳踏兩條船 |
 | 作者 | Himegragi、gavin101213、effwe |
 | Git repo | https://github.com/Himegragi/CampusRestaurantSystem |
@@ -206,7 +206,7 @@ classDiagram
     direction LR
     class AuthController {
         +requestCode(body) HttpResponse
-        +login(body) LoginResult
+        +login(body) HttpResponse
         +logout(sid) void
         +me(actor) AccountView
     }
@@ -314,7 +314,7 @@ classDiagram
 | 介面 | 呼叫者 | 輸入 | 輸出 | 錯誤 |
 | --- | --- | --- | --- | --- |
 | `POST /auth/code` | 任何人 | `{ email }` | 202 | 400 `VALIDATION_ERROR`；429 `RESEND_TOO_SOON` 與 503 `EMAIL_SEND_FAILED` 均帶 `Retry-After` |
-| `POST /auth/login` | 任何人 | `{ email, code }` | 200 `{ role }`，並設定 cookie | 422 `CODE_INVALID` |
+| `POST /auth/login` | 任何人 | `{ email, code }` | 200 `{ role }`，並設定 cookie；Session 編號只放在 cookie，不放進主體 | 422 `CODE_INVALID` |
 | `POST /auth/logout` | 已登入者 | — | 204 | — |
 | `GET /auth/me` | 已登入者 | — | `{ accountId, email, role, merchantId }` | 401 `UNAUTHENTICATED` |
 | `GET /admin/accounts` | 管理員 | — | 商家與管理員帳號 `[{ accountId, email, role, merchantId }]`，不含學生 | — |
@@ -748,6 +748,7 @@ sequenceDiagram
 - 逾時、斷線或 5xx 時保留識別，標記「結果待確認」。重新整理、重新登入或恢復連線時，只用 `GET /orders/by-submission/:key` 查詢，不自動重送。`getBySubmission` 以學生 `accountId` 和原識別呼叫 `findByKey`；404 代表目前查不到，保留識別。
 - 學生確認「用原內容重試，可能成立訂單」後，首次送出未滿 10 分鐘才用原識別與內容重送；滿 10 分鐘起只能查詢。學生也可以放棄這次送單：清除識別，購物車恢復可修改，並提示到「我的訂單」確認原單是否成立。
 - 送單或查詢收到 201、200 時，清除識別並清空購物車。收到 400、409 時，如果從未結果不明，就清除識別、保留購物車供修正，再送時產生新識別；如果之前結果不明，原請求可能還在處理，保留識別繼續查詢。
+- 收到 `PRICE_CHANGED` 時，顯示 `details` 中的最新名稱與單價；學生確認後，以最新值改寫購物車中該商品各筆的 `expectedName`、`expectedUnitPrice`，才能再送出（FR-013）。
 
 **送單日誌**：每次送單結束時寫一行日誌，成功與失敗都記：時間、`student_id`、`merchantId`、`submission_key`、HTTP 狀態碼，以及訂單編號（201、200）或錯誤碼（400、409；5xx 記 `INTERNAL_ERROR`），請求缺少的欄位留空。日誌由 `StudentOrderController` 在回應前寫入，例外也會寫。學生反映「按了送出卻沒有訂單」時，依帳號與時間就能查出每次送單的結果。日誌不記取餐碼與電子郵件（NFR-001）。
 
@@ -767,12 +768,12 @@ sequenceDiagram
 
 | 介面 | 呼叫者 | 輸入 | 輸出 | 錯誤 |
 | --- | --- | --- | --- | --- |
-| `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400；409 `MERCHANT_NOT_ACCEPTING`（`message` 為「商家目前不接單」）、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK` |
+| `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400；409 `MERCHANT_NOT_ACCEPTING`（`message` 為「商家目前不接單」）、`PRODUCT_UNAVAILABLE`（`details` 為 `[{ productId }]`）、`PRICE_CHANGED`（`[{ productId, name, unitPrice }]`）、`INSUFFICIENT_STOCK`（`[{ productId, available }]`） |
 | `GET /orders/by-submission/:key` | 學生 | `key` 為原送單識別（UUID） | 200 `OrderView`；`Cache-Control: no-store`（含錯誤回應） | 400、404 尚未查到 |
 | `GET /orders`、`GET /orders/:id` | 學生 | `page` | 訂單、明細與取餐碼 | 404 |
-| `POST /orders/:id/cancel` | 學生 | `{ expectedStatus }` | 200 `OrderView` | 400、404、409 `ORDER_STATE_CHANGED` |
+| `POST /orders/:id/cancel` | 學生 | `{ expectedStatus }` | 200 `OrderView` | 400、404、409 `ORDER_STATE_CHANGED`（`message` 為「訂單狀態已改變」，`details` 為 `{ status }`） |
 | `GET /merchant/orders` | 商家 | `status`（可多個） | 所屬商家的 `MerchantOrderView` 清單 | 400 |
-| `POST /merchant/orders/:id/:action` | 商家 | `action` 為 `accept`、`reject`、`cancel`、`ready`、`complete`、`uncollected` 之一；必填 `expectedStatus`，拒單或取消另附 `reason`，交付另附 `pickupCode` | 200 `MerchantOrderView` | 400、404、409 `ORDER_STATE_CHANGED`、422 `PICKUP_CODE_MISMATCH` |
+| `POST /merchant/orders/:id/:action` | 商家 | `action` 為 `accept`、`reject`、`cancel`、`ready`、`complete`、`uncollected` 之一；必填 `expectedStatus`，拒單或取消另附 `reason`，交付另附 `pickupCode` | 200 `MerchantOrderView` | 400、404、409 `ORDER_STATE_CHANGED`（同上）、422 `PICKUP_CODE_MISMATCH` |
 
 商家查詢及狀態操作一律由 `OrderService` 以同一份白名單組成 `MerchantOrderView`：`id`、`merchantId`、`merchantName`、`status`、`total`、`items`、`cancelReason` 及六個訂單時間欄位（`createdAt`、`acceptedAt`、`readyAt`、`completedAt`、`cancelledAt`、`uncollectedAt`）。`items` 只含商品編號、名稱、單價、數量、小計與備註。學生的 `OrderView` 另含 `pickupCode`。
 
@@ -801,13 +802,14 @@ sequenceDiagram
 | FR-010 訂單快照 | `orders.merchant_name` 與 `order_items` 的快照欄位 | 訂單成立後修改商品名稱與單價，訂單內容不變 |
 | FR-011 購物車 | 前端購物車（DD-3） | 前端元件測試：加入其他商家的商品前要確認；數量 0 與 21 被拒 |
 | FR-012 金額 | 伺服器重算小計與合計 | 合計等於小計總和 |
+| FR-013 確認新價格 | 前端依 `details` 改寫預期名稱與單價 | 前端元件測試：改價後送出得到 409，畫面顯示新價格；確認後再送出，請求帶新價格並成立訂單 |
 | FR-014 整單檢查 | `submitOrder` 與 `reserveForOrder` 在同一個交易 | 每種失敗原因各寫一個整合測試，確認可用量不變，日誌有一行對應的錯誤碼；模擬資料庫錯誤時，日誌有一行 `INTERNAL_ERROR` 與原識別 |
 | FR-015 同時送單 | 唯一限制 | 同識別並行 POST 都先查不到原單，分別測剩 1 份（檢查失敗）與剩 2 份（唯一限制衝突）。兩種都恰有一個 201、一個 200，主體皆為相同 `OrderView`，只扣一次 |
 | FR-015 已成立的送單 | `SubmitOrderResult` | 首送回 201，提交後用原識別重送回 200，兩者的主體皆為原格式 `OrderView`，可用量只扣一次 |
 | FR-015 結果查證 | 唯讀查詢、原識別重試 | 丟棄成功回應後重新整理，只發 GET 並找到原單；首送未達或回滾時，刷新得 404 且無新單。交易未提交時查到 404，提交後可查到同一單，中途保留識別。未滿 10 分鐘經確認用原識別重試；恰滿及超過時皆只查詢 |
 | FR-015 帳號與購物車 | `Actor`、待確認的送單 | A 登出換 B，B 看不到 A 的待確認送單與訂單；A 再登入只查詢原識別；分頁 2 改用 B 登入後，分頁 1 按送出會重新載入而不送出。分頁 1 送出後，分頁 2 再按送出沿用同一識別；訂單成立後，分頁 2 讀到空購物車而不送出。首次送出收到 409 可修改購物車；結果待確認後重試收到 409 仍保留識別 |
 | FR-015 放棄送單 | 清除識別 | 放棄後購物車可修改，再送出使用新識別，舊識別不再重送 |
-| FR-016 狀態推進 | `OrderStateMachine`；鎖住訂單列 | 單元測試：轉換表中的每個轉換與不合法的轉換；整合測試：接單與學生取消競爭；兩個商家分頁從製作中分別備妥與取消。每組都只允許一次成功，另一方收到 409 |
+| FR-016 狀態推進 | `OrderStateMachine`；鎖住訂單列 | 單元測試：轉換表中的每個轉換與不合法的轉換；整合測試：接單與學生取消競爭；兩個商家分頁從製作中分別備妥與取消。每組都只允許一次成功，另一方收到 409，`message` 為「訂單狀態已改變」 |
 | FR-017 取消與拒單 | `applyCommand` 步驟 1、5 | 學生取消製作中的訂單被拒；商家沒填原因被拒；學生取消與商家拒單的 `cancelled_by` 分別為 `STUDENT`、`MERCHANT` |
 | FR-018 可用量處理 | `releasesStock`、依商品 `id` 加回 | 整合測試：取消或拒單只加回訂單商品的總量，同一商家與其他商家的商品維持原值；下架或可用量已設為 9,999 仍可加回；重複取消只加回一次 |
 | FR-019 取餐碼 | `PickupCodeGenerator`；`complete` 比對取餐碼 | 錯誤的取餐碼得到 422；檢查商家清單與每個成功操作的 HTTP 回應，皆無取餐碼及學生識別欄位 |

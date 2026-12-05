@@ -10,7 +10,7 @@ classDiagram
     direction LR
     class AuthController {
         +requestCode(body) HttpResponse
-        +login(body) LoginResult
+        +login(body) HttpResponse
         +logout(sid) void
         +me(actor) AccountView
     }
