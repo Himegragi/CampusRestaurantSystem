@@ -19,7 +19,7 @@
 - 使用繁體中文。用語依 `mvp/需求.md` §4 與 [CONTEXT.md](CONTEXT.md)，避免 CONTEXT.md 中標為 _Avoid_ 的說法；類別、方法、欄位用 SDS 的英文名稱。
 - **控制長度**：需求不超過 4,000 字，SDS 不超過 10,000 字（只算中文字）。要加內容，先刪內容。
 - 只寫實作或驗收需要的內容：不寫背景故事、不重複其他小節，也不逐句附出處（寫需求編號就夠了）。
-- 圖以 ` ```mermaid ` 區塊直接寫在 SDS 中，檔頭（`title`）與內容規則依 [docs/diagrams/README.md](docs/diagrams/README.md)。
+- 圖以 ` ```mermaid ` 區塊直接寫在 SDS 中，檔頭（`title`）與內容規則依 [docs/diagrams/README.md](docs/diagrams/README.md)，`title` 以圖號開頭。改圖後執行 `python scripts/check_mvp.py --write-diagrams` 更新 `mvp/diagrams/`，不要直接改 `.mmd`。
 - `AI_usage_record/` 是研究紀錄：可以新增紀錄，不要改寫既有紀錄。
 
 ## 修改之後

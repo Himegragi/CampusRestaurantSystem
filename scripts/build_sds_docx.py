@@ -5,7 +5,8 @@
   python scripts/build_sds_docx.py                  # 產生圖片並輸出 build/SDS.docx
   python scripts/build_sds_docx.py --dry-run        # 只組合 Markdown、列出要產生的圖並檢查工具，不呼叫外部工具
   python scripts/build_sds_docx.py --diagrams-only  # 只把 docs/diagrams/ 的所有圖產生成 PNG（檢查每張圖能否產生）
-  python scripts/build_sds_docx.py --source mvp/SDS.md --out build/SDS_MVP.docx  # 轉換單一檔案的 MVP 版 SDS
+  python scripts/build_sds_docx.py --source mvp/SDS.md --appendix mvp/審查紀錄.md --appendix mvp/審查.md --out build/SDS_MVP.docx
+                                                    # 轉換 MVP 版 SDS，並把審查紀錄與 prompt 附在最後（HW5 Part B）
 
 需要的工具：
   pandoc            https://pandoc.org/installing.html（winget install JohnMacFarlane.Pandoc）
@@ -14,7 +15,9 @@
 
 本文用獨立一行的連結引用圖的原始檔，例如 [圖 3.5-A Resources 類別圖](../diagrams/sds-3-5-resources-class.mmd)；
 轉檔時這一行會換成產生的 PNG。本文內嵌的 ```mermaid 區塊（MVP 版 SDS）也會換成 PNG，圖說取自檔頭的 title。產生的圖片放在 build/，不 commit。
-HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行不會出現在 Word 中；其他文件之間的連結只保留文字。
+HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行與「> [回 …」導覽行不會出現在 Word 中。
+其他文件之間的連結只保留文字；使用 --source 時，若封面有「Git repo」列，相對連結改成指向 repo main 分支的網址。
+--appendix 的檔案依序接在最後，標題降一級，第一個標題前加「附錄」。
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -45,6 +49,8 @@ FIGURE_RE = re.compile(r"^!?\[([^\]]+)\]\(([^)\s]+\.(?:puml|mmd))\)[ \t]*$", re.
 LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)")
 MERMAID_BLOCK_RE = re.compile(r"^```mermaid\n(.*?)^```[ \t]*$", re.S | re.M)
 TITLE_RE = re.compile(r"^title:\s*(.+?)\s*$", re.M)
+REPO_RE = re.compile(r"^\|\s*Git repo\s*\|\s*(https://\S+?)/?\s*\|", re.M)
+HEADING_RE = re.compile(r"^(#{1,5}) ", re.M)
 
 
 def fail(message: str) -> None:
@@ -76,11 +82,14 @@ def png_for(source: Path) -> Path:
     return BUILD_DIAGRAMS / f"{source.stem}.png"
 
 
-def preprocess(path: Path, diagrams: dict[Path, Path]) -> str:
+def preprocess(path: Path, diagrams: dict[Path, Path], repo: str | None = None, appendix: bool = False) -> str:
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     text = COMMENT_RE.sub("", text)
     text = META_BLOCK_RE.sub("", text)
-    text = "\n".join(line for line in text.split("\n") if not line.startswith("> SDS 草稿"))
+    text = "\n".join(line for line in text.split("\n") if not line.startswith(("> SDS 草稿", "> [回 ")))
+    if appendix:
+        text = HEADING_RE.sub(r"#\1 ", text)
+        text = re.sub(r"^## ", "## 附錄 ", text, count=1, flags=re.M)
 
     def image(match: re.Match[str]) -> str:
         source = (path.parent / match.group(2)).resolve()
@@ -104,7 +113,18 @@ def preprocess(path: Path, diagrams: dict[Path, Path]) -> str:
         return f"![{title.group(1) if title else f'圖 {count}'}](diagrams/{png_for(source).name})"
 
     text = MERMAID_BLOCK_RE.sub(embedded, text)
-    text = LINK_RE.sub(lambda m: m.group(0) if re.match(r"^[a-z]+:", m.group(2)) else m.group(1), text)
+
+    def link(match: re.Match[str]) -> str:
+        target = match.group(2)
+        if re.match(r"^[a-z]+:", target):
+            return match.group(0)
+        if not repo or target.startswith("#"):
+            return match.group(1)
+        file, _, anchor = target.partition("#")
+        url = f"{repo}/blob/main/{quote(rel(path.parent / file))}" + (f"#{quote(anchor)}" if anchor else "")
+        return f"[{match.group(1)}]({url})"
+
+    text = LINK_RE.sub(link, text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
@@ -160,11 +180,16 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="只組合 Markdown 並檢查工具，不呼叫外部工具")
     parser.add_argument("--diagrams-only", action="store_true", help="只產生 docs/diagrams/ 的所有圖")
     parser.add_argument("--source", type=Path, help="轉換單一 Markdown 檔（例如 mvp/SDS.md），不讀 docs/SDS.md 的章節表；搭配 --diagrams-only 時只產生它內嵌的圖")
+    parser.add_argument("--appendix", type=Path, action="append", default=[], help="接在最後的附錄檔（可重複，依序附上）")
     args = parser.parse_args()
     tools = tool_status(args.plantuml_jar)
     source = (args.source if args.source.is_absolute() else ROOT / args.source) if args.source else None
-    if source and not source.exists():
-        fail(f"找不到 {rel(source)}")
+    appendices = [p if p.is_absolute() else ROOT / p for p in args.appendix]
+    for path in ([source] if source else []) + appendices:
+        if not path.exists():
+            fail(f"找不到 {rel(path)}")
+    cover = REPO_RE.search(source.read_text(encoding="utf-8")) if source else None
+    repo = cover.group(1) if cover else None
 
     if args.diagrams_only:
         if source:
@@ -179,7 +204,8 @@ def main() -> None:
         return
 
     diagrams: dict[Path, Path] = {}
-    parts = [preprocess(path, diagrams) for path in ([source] if source else chapter_files())]
+    parts = [preprocess(path, diagrams, repo) for path in ([source] if source else chapter_files())]
+    parts += [preprocess(path, diagrams, repo, appendix=True) for path in appendices]
     combined = f"\n\n{PAGE_BREAK}\n\n".join(parts) + "\n"
     BUILD.mkdir(exist_ok=True)
     markdown = BUILD / "SDS.md"

@@ -1,0 +1,27 @@
+---
+title: 圖 2-A 元件與依賴：三個元件、一個資料庫，箭頭指向被依賴的一方
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+flowchart LR
+%% 由 mvp/SDS.md 產生，不要直接修改：改 SDS 後執行 python scripts/check_mvp.py --write-diagrams
+    UI["瀏覽器（React）<br/>學生、商家、管理員畫面<br/>購物車存在 localStorage"]
+    PX["proxy（Caddy）<br/>HTTPS"]
+    subgraph APP["app（NestJS 單一程序）"]
+        OR["Orders<br/>送單、狀態操作、查詢"]
+        MN["Menu<br/>商家、商品、可用量"]
+        ID["Identity<br/>登入、Session、AuthGuard"]
+    end
+    DB[("PostgreSQL")]
+    MP["Mailpit"]
+
+    UI -- "JSON；訂單頁每 5 秒輪詢" --> PX
+    PX --> APP
+    OR -- "MenuForOrders" --> MN
+    OR -- "AuthGuard" --> ID
+    MN -- "AuthGuard" --> ID
+    ID -. "accounts.merchant_id 外鍵" .-> MN
+    APP -- "Db（交易）" --> DB
+    ID -- "EmailSender" --> MP

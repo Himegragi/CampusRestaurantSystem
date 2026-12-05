@@ -1,0 +1,92 @@
+---
+title: 圖 3.1-A Identity 類別圖：誰負責登入、Session 與角色檢查
+config:
+  flowchart:
+    curve: step
+  markdownAutoWrap: false
+---
+classDiagram
+%% 由 mvp/SDS.md 產生，不要直接修改：改 SDS 後執行 python scripts/check_mvp.py --write-diagrams
+    direction LR
+    class AuthController {
+        +requestCode(body) HttpResponse
+        +login(body) LoginResult
+        +logout(sid) void
+        +me(actor) AccountView
+    }
+    class AccountAdminController {
+        +listAccounts(actor) AccountView[]
+        +createAccount(actor, body) AccountId
+    }
+    class LoginService {
+        +requestCode(email) RequestCodeResult
+        +login(email, code) LoginResult
+        +logout(sessionId) void
+    }
+    class LoginCodeCheck {
+        <<pure>>
+        +checkCode(row, codeHash, now) CodeCheckResult
+    }
+    class CodeCheckResult {
+        <<enumeration>>
+        INVALID
+        MISMATCH
+        MATCH
+    }
+    class LoginCodeRepository {
+        +lockForIssue(tx, email) OptionalLoginCode
+        +lockByEmail(tx, email) OptionalLoginCode
+        +issue(tx, email, codeHash, now) Date
+        +findSentAt(email) Date
+        +recordFailure(tx, email) void
+        +markUsed(tx, email, now) void
+    }
+    class AccountService {
+        +listAccounts() AccountView[]
+        +createAccount(input) AccountId
+        +getProfile(accountId) AccountView
+        +findOrCreateStudent(tx, email) Account
+    }
+    class SessionStore {
+        +create(tx, accountId, now) Session
+        +resolve(sessionId, now) Actor
+        +revoke(sessionId) void
+    }
+    class AuthGuard {
+        +canActivate(context) boolean
+    }
+    class Actor {
+        <<union>>
+        StudentActor
+        MerchantActor
+        AdminActor
+    }
+    class Db {
+        <<interface>>
+        +transaction(fn) T
+    }
+    class EmailSender {
+        <<interface>>
+        +send(to, subject, text) void
+    }
+    class MailpitEmailSender
+    class Clock {
+        <<interface>>
+        +now() Date
+    }
+
+    AuthController --> LoginService
+    AuthController --> AccountService
+    AccountAdminController --> AccountService
+    LoginService ..> LoginCodeCheck
+    LoginCodeCheck ..> CodeCheckResult
+    LoginService --> LoginCodeRepository
+    LoginService --> Db
+    LoginService --> AccountService
+    LoginService --> SessionStore
+    LoginService --> EmailSender
+    LoginService --> Clock
+    AuthGuard --> SessionStore
+    AuthGuard --> Clock
+    AuthGuard ..> Actor : 產生
+    MailpitEmailSender ..|> EmailSender
