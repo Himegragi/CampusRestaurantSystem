@@ -33,7 +33,7 @@ MVP 決定前寫好的完整版需求與設計，保持原樣，只在想了解�
 | `scripts/sds_status.py` | 依 repo 內容檢查實際進度，與 [SDS 工作追蹤](docs/SDS_工作追蹤.md) 對照 |
 | `scripts/build_review_prompt.py` | 產生 SDS 審查 prompt，供 Claude、Codex、Antigravity 共用（見 [REVIEW.md](REVIEW.md)） |
 | `scripts/extract_sad_diagrams.py` | 把 SAD 的 Mermaid 圖抽成 `docs/diagrams/` 底下的 `.mmd` |
-| `scripts/build_sds_docx.py` | 繳交前把 SDS 轉成 Word；MVP 版加 `--source mvp/SDS.md`。預設輸出 `build/SDS.docx`，本文連結的圖會先產生成圖片（需要 pandoc、Node.js；`.puml` 另需 Java＋PlantUML） |
+| `scripts/build_sds_docx.py` | （可選）把 SDS 轉成 Word；MVP 版加 `--source mvp/SDS.md`。預設輸出 `build/SDS.docx`，本文連結的圖會先產生成圖片（需要 pandoc、Node.js；`.puml` 另需 Java＋PlantUML） |
 
 ## AI 使用紀錄
 
