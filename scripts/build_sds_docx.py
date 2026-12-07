@@ -15,7 +15,7 @@
 
 本文用獨立一行的連結引用圖的原始檔，例如 [圖 3.5-A Resources 類別圖](../diagrams/sds-3-5-resources-class.mmd)；
 轉檔時這一行會換成產生的 PNG。本文內嵌的 ```mermaid 區塊（MVP 版 SDS）也會換成 PNG，圖說取自檔頭的 title。產生的圖片放在 build/，不 commit。
-HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」標示行與「> [回 …」導覽行不會出現在 Word 中。
+HTML 註解、元件檔開頭的 YAML 區塊、「> SDS 草稿」或「> SDS 定版」標示行與「> [回 …」導覽行不會出現在 Word 中。
 其他文件之間的連結只保留文字；使用 --source 時，若封面有「Git repo」列，相對連結改成指向 repo main 分支的網址。
 --appendix 的檔案依序接在最後，標題降一級，第一個標題前加「附錄」。
 """
@@ -86,7 +86,7 @@ def preprocess(path: Path, diagrams: dict[Path, Path], repo: str | None = None, 
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     text = COMMENT_RE.sub("", text)
     text = META_BLOCK_RE.sub("", text)
-    text = "\n".join(line for line in text.split("\n") if not line.startswith(("> SDS 草稿", "> [回 ")))
+    text = "\n".join(line for line in text.split("\n") if not line.startswith(("> SDS 草稿", "> SDS 定版", "> [回 ")))
     if appendix:
         text = HEADING_RE.sub(r"#\1 ", text)
         text = re.sub(r"^## ", "## 附錄 ", text, count=1, flags=re.M)
