@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.pg-test
+**/coverage
+.git
+build
+docs
+AI_usage_record
+.env
+.env.*

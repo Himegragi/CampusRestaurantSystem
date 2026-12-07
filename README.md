@@ -31,7 +31,7 @@ MVP 決定前寫好的完整版需求與設計，保持原樣，只在想了解�
 3. 開啟 `https://localhost`；瀏覽器會警告 Caddy 內建 CA 不受信任，本機開發可略過。
 4. 系統寄出的信都進 Mailpit，網址 `http://127.0.0.1:8025`。
 
-後端的開發與測試方式見 [server/README.md](server/README.md)。
+後端的開發與測試方式見 [server/README.md](server/README.md)，前端見 [web/README.md](web/README.md)。
 
 ## 腳本
 
