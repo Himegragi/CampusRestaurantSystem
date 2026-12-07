@@ -4,6 +4,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { runMigrations } from '../src/shared/migrate'
 
 const run = promisify(execFile)
 const PG_USER = 'postgres'
@@ -45,6 +46,7 @@ async function startWithPackage(dir: string, port: number): Promise<Stop> {
     user: PG_USER,
     password: PG_PASSWORD,
     persistent: false,
+    initdbFlags: ['--encoding=UTF8'],
     onLog: () => {},
     onError: () => {},
   })
@@ -74,6 +76,7 @@ async function startFromAsciiCopy(srcNative: string, port: number): Promise<Stop
     `--pgdata=${data}`,
     '--auth=password',
     `--username=${PG_USER}`,
+    '--encoding=UTF8',
     `--pwfile=${pwfile}`,
   ])
   await rm(pwfile, { force: true })
@@ -98,7 +101,10 @@ async function startFromAsciiCopy(srcNative: string, port: number): Promise<Stop
 
 // 沒有 DATABASE_URL 時啟動內嵌 PostgreSQL；有的話（例如 CI service）直接使用
 export default async function setup(): Promise<Stop | void> {
-  if (process.env.DATABASE_URL) return
+  if (process.env.DATABASE_URL) {
+    await runMigrations(process.env.DATABASE_URL)
+    return
+  }
 
   const dir = path.resolve(__dirname, '../.pg-test')
   await rm(dir, { recursive: true, force: true })
@@ -114,6 +120,7 @@ export default async function setup(): Promise<Stop | void> {
     stop = await startWithPackage(dir, port)
   }
   process.env.DATABASE_URL = `postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${port}/${DB_NAME}`
+  await runMigrations(process.env.DATABASE_URL)
 
   return async () => {
     await stop()
