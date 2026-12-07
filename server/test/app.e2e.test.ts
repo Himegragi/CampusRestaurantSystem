@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AppModule } from '../src/app.module'
+import { Db } from '../src/shared/db'
 import { AppError } from '../src/shared/errors'
 
 @Controller('boom')
@@ -40,10 +41,10 @@ describe('app e2e', () => {
     await app.close()
   })
 
-  it('GET /health 回 200 { status: "ok" }', async () => {
+  it('GET /health 回 200 { status: "ok", db: "ok" }', async () => {
     const res = await request(app.getHttpServer()).get('/health')
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ status: 'ok' })
+    expect(res.body).toEqual({ status: 'ok', db: 'ok' })
   })
 
   it('AppError 帶 details', async () => {
@@ -75,5 +76,21 @@ describe('app e2e', () => {
     expect(res.status).toBe(500)
     expect(res.body).toEqual({ code: 'INTERNAL_ERROR', message: '系統發生錯誤，請稍後再試' })
     expect(JSON.stringify(res.body)).not.toContain('secret')
+  })
+
+  it('資料庫無法連線時 GET /health 回 503 DB_UNAVAILABLE', async () => {
+    const mod = await Test.createTestingModule({ imports: [TestModule] })
+      .overrideProvider(Db)
+      .useValue({ query: () => Promise.reject(new Error('down')), onModuleDestroy: () => undefined })
+      .compile()
+    const failing = mod.createNestApplication()
+    await failing.init()
+    try {
+      const res = await request(failing.getHttpServer()).get('/health')
+      expect(res.status).toBe(503)
+      expect(res.body).toEqual({ code: 'DB_UNAVAILABLE', message: '資料庫無法連線' })
+    } finally {
+      await failing.close()
+    }
   })
 })

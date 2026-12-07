@@ -7,6 +7,9 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     environment: 'node',
     testTimeout: 30000,
+    globalSetup: ['test/global-setup.ts'],
+    // 測試檔共用同一個資料庫，依序執行避免互相干擾
+    fileParallelism: false,
   },
   plugins: [swc.vite({ module: { type: 'es6' } })],
 })
