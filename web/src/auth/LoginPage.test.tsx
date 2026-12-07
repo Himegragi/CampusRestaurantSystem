@@ -101,15 +101,18 @@ describe('登入頁', () => {
   })
 
   it.each([
-    ['STUDENT', '#/student', '學生首頁（建置中）'],
-    ['MERCHANT', '#/merchant', '商家首頁（建置中）'],
-    ['ADMIN', '#/admin', '管理端首頁（建置中）'],
+    // 以各區導覽列的連結確認進入了該角色的首頁
+    ['STUDENT', '#/student', '我的訂單'],
+    ['MERCHANT', '#/merchant', '店家設定'],
+    ['ADMIN', '#/admin', '帳號'],
   ])('登入成功後 %s 導向 %s', async (role, hash, text) => {
     let loggedIn = false
     mockFetch((req) => {
       if (req.path === '/auth/me')
         return loggedIn ? jsonResponse(200, me(role)) : jsonResponse(401, { code: 'UNAUTHENTICATED', message: '請先登入' })
       if (req.path === '/auth/code') return jsonResponse(202)
+      // 首頁載入的清單（商家、訂單等）回傳空陣列
+      if (req.method === 'GET') return jsonResponse(200, [])
       loggedIn = true
       return jsonResponse(200, { role })
     })
@@ -123,6 +126,6 @@ describe('登入頁', () => {
     await flush()
     await flush()
     expect(window.location.hash).toBe(hash)
-    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getByRole('link', { name: text })).toBeTruthy()
   })
 })

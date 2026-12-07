@@ -1,0 +1,353 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError } from '../api/client'
+import type { PriceChangedDetails } from '../api/types'
+import { Link, navigate } from '../app/router'
+import { useAuth } from '../auth/AuthProvider'
+import { ActionStatus } from '../ui/ActionStatus'
+import { formatMoney } from '../ui/format'
+import { useAction } from '../ui/useAction'
+import { removeLine, setLineNote, setLineQuantity } from './cart'
+import { StudentShell } from './StudentShell'
+import { MAX_NOTE_LENGTH, cartTotal } from './storage'
+import type { CartLine } from './storage'
+import { RETRY_WINDOW_MS, applyNewPrices, canRetry, giveUpPending, priceDetails, queryPending, retryPending, submitCart } from './submit'
+import type { SubmitOutcome } from './submit'
+import { useStored } from './useStored'
+
+type Task = 'submit' | 'retry' | 'query' | 'confirm-price'
+
+interface Notice {
+  tone: 'error' | 'info'
+  message: string
+  /** 受影響的明細（productId → 說明） */
+  highlights?: Record<number, string>
+  newPrices?: PriceChangedDetails
+}
+
+function noticeFor(error: ApiError, uncertain: boolean): Notice {
+  const highlights: Record<number, string> = {}
+  if (Array.isArray(error.details)) {
+    for (const d of error.details as unknown[]) {
+      if (typeof d !== 'object' || d === null) continue
+      const { productId, available } = d as { productId?: unknown; available?: unknown }
+      if (typeof productId !== 'number') continue
+      if (error.code === 'INSUFFICIENT_STOCK') highlights[productId] = `可用量只剩 ${String(available)} 份`
+      else if (error.code === 'PRODUCT_UNAVAILABLE') highlights[productId] = '已下架或不存在'
+    }
+  }
+  const notice: Notice = { tone: 'error', message: error.message, highlights }
+  if (error.code === 'PRICE_CHANGED') notice.newPrices = priceDetails(error.details)
+  if (uncertain) {
+    notice.message = `${error.message}。原本的送單結果還不確定，系統保留原識別並繼續查詢；若要改用新的內容或價格，請先放棄這次送單。`
+  }
+  return notice
+}
+
+export function CartPage() {
+  const auth = useAuth()
+  const accountId = auth.account?.accountId
+  if (accountId === undefined) return null
+  return (
+    <StudentShell>
+      <CartView accountId={accountId} />
+    </StudentShell>
+  )
+}
+
+function CartView({ accountId }: { accountId: number }) {
+  const { cart, pending } = useStored(accountId)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [priceChange, setPriceChange] = useState<PriceChangedDetails | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [, setTick] = useState(0)
+
+  const handle = useCallback((o: SubmitOutcome) => {
+    switch (o.kind) {
+      case 'created':
+        navigate(`/student/orders/${o.order.id}`)
+        break
+      case 'reloading':
+        break
+      case 'empty':
+        setInfo('購物車已經是空的（可能已在其他分頁送出），沒有重複送單。請到「我的訂單」確認。')
+        break
+      case 'not-found':
+        setInfo('目前查不到這筆訂單；原請求可能還在處理，請稍後再查詢。')
+        break
+      case 'expired':
+        setInfo('首次送出已超過 10 分鐘，只能查詢結果，不能重送。')
+        setTick((t) => t + 1)
+        break
+      case 'price-changed':
+        setPriceChange(o.products)
+        break
+      case 'rejected':
+        setNotice(noticeFor(o.error, false))
+        break
+      case 'rejected-uncertain':
+        setNotice(noticeFor(o.error, true))
+        break
+    }
+  }, [])
+
+  const task = useAction(async (kind: Task): Promise<void> => {
+    setNotice(null)
+    setInfo(null)
+    let outcome: SubmitOutcome
+    if (kind === 'submit') outcome = await submitCart(accountId)
+    else if (kind === 'retry') outcome = await retryPending(accountId)
+    else if (kind === 'query') outcome = await queryPending(accountId)
+    else {
+      if (priceChange) applyNewPrices(accountId, priceChange)
+      setPriceChange(null)
+      outcome = await submitCart(accountId) // 送出前才重讀；沒有待確認識別，所以是新識別
+    }
+    handle(outcome)
+  })
+  const { run } = task
+
+  // 重新整理或重新登入後、以及恢復連線時：只查詢，不自動重送
+  useEffect(() => {
+    if (readHasPending(accountId)) void run('query')
+    const onOnline = () => {
+      if (readHasPending(accountId)) void run('query')
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [accountId, run])
+
+  const locked = pending !== null
+  const busy = task.pending
+  const lines = cart?.lines ?? []
+  const retryOk = pending ? canRetry(pending) : false
+
+  return (
+    <>
+      <h1>購物車</h1>
+
+      {pending ? (
+        <section className="card" aria-label="結果待確認">
+          <h2>結果待確認</h2>
+          <p>
+            {pending.uncertain
+              ? '上一次送出訂單的結果還不確定，訂單可能已經成立。購物車已鎖定，請先查詢結果。'
+              : '訂單送出中，購物車已鎖定。'}
+          </p>
+          <div className="stack">
+            <button className="btn btn--block" type="button" disabled={busy} onClick={() => void run('query')}>
+              查詢結果
+            </button>
+            {retryOk ? (
+              <button className="btn btn--block" type="button" disabled={busy} onClick={() => void run('retry')}>
+                用原內容重試，可能成立訂單
+              </button>
+            ) : pending.uncertain ? (
+              <p className="hint">
+                首次送出已超過 {RETRY_WINDOW_MS / 60000} 分鐘，只能查詢結果，不能重送。
+              </p>
+            ) : null}
+            <button
+              className="btn btn--block"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                giveUpPending(accountId)
+                setNotice(null)
+                setInfo('已放棄這次送單，購物車可以修改。請到「我的訂單」確認原本的訂單是否已成立。')
+              }}
+            >
+              放棄這次送單
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {notice ? (
+        <div className="status status--error" role="alert">
+          <p>{notice.message}</p>
+          {notice.newPrices && notice.newPrices.length > 0 ? (
+            <ul>
+              {notice.newPrices.map((p) => (
+                <li key={p.productId}>
+                  {p.name}：{formatMoney(p.unitPrice)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+      {info ? (
+        <p className="status status--loading" role="status">
+          {info}
+        </p>
+      ) : null}
+
+      {priceChange ? (
+        <section className="card" role="alertdialog" aria-label="價格已變動">
+          <h2>商品名稱或價格已變動</h2>
+          <ul>
+            {priceChange.map((p) => (
+              <li key={p.productId}>
+                {p.name}：{formatMoney(p.unitPrice)}
+              </li>
+            ))}
+          </ul>
+          <div className="row">
+            <button className="btn btn--primary" type="button" disabled={busy} onClick={() => void run('confirm-price')}>
+              接受新價格並送出
+            </button>
+            <button className="btn" type="button" onClick={() => setPriceChange(null)}>
+              先不送出
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {lines.length === 0 ? (
+        <div className="card">
+          <p>購物車是空的。</p>
+          <Link to="/student">去逛逛店家</Link>
+        </div>
+      ) : (
+        <>
+          <p className="muted">
+            店家：<strong>{cart?.merchantName}</strong>
+          </p>
+          {editError ? (
+            <p className="status status--error" role="alert">
+              {editError}
+            </p>
+          ) : null}
+          <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+            {lines.map((l) => (
+              <CartLineRow
+                key={l.productId}
+                line={l}
+                accountId={accountId}
+                locked={locked || busy}
+                problem={notice?.highlights?.[l.productId]}
+                onError={setEditError}
+              />
+            ))}
+          </ul>
+          <div className="card row row--between">
+            <strong>合計</strong>
+            <strong className="money" data-testid="cart-total">
+              {formatMoney(cartTotal(lines))}
+            </strong>
+          </div>
+          <button
+            className="btn btn--primary btn--block"
+            type="button"
+            disabled={busy || lines.length === 0}
+            onClick={() => void run('submit')}
+          >
+            送出訂單
+          </button>
+        </>
+      )}
+      <ActionStatus state={task.state} />
+    </>
+  )
+}
+
+function readHasPending(accountId: number): boolean {
+  try {
+    return window.localStorage.getItem(`campus.pending.${accountId}`) !== null
+  } catch {
+    return false
+  }
+}
+
+function CartLineRow({
+  line,
+  accountId,
+  locked,
+  problem,
+  onError,
+}: {
+  line: CartLine
+  accountId: number
+  locked: boolean
+  problem?: string
+  onError: (message: string | null) => void
+}) {
+  const [qty, setQty] = useState(String(line.quantity))
+  const [note, setNote] = useState(line.note)
+  const [qtyError, setQtyError] = useState<string | null>(null)
+  const [noteError, setNoteError] = useState<string | null>(null)
+
+  // 其他分頁或改價改了這一筆時同步
+  useEffect(() => setQty(String(line.quantity)), [line.quantity])
+  useEffect(() => setNote(line.note), [line.note])
+
+  const changeQty = (text: string) => {
+    setQty(text)
+    const r = setLineQuantity(accountId, line.productId, text)
+    setQtyError(r.ok ? null : r.message)
+    onError(null)
+  }
+  const changeNote = (text: string) => {
+    setNote(text)
+    const r = setLineNote(accountId, line.productId, text)
+    setNoteError(r.ok ? null : r.message)
+    onError(null)
+  }
+
+  return (
+    <li className={`card${problem ? ' student-line--problem' : ''}`} aria-label={line.name}>
+      <div className="student-item">
+        <strong>{line.name}</strong>
+        <span className="money">單價 {formatMoney(line.unitPrice)}</span>
+      </div>
+      {problem ? (
+        <p className="student-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <label className="field">
+        <span>數量（1～20）</span>
+        <input
+          className="input student-qty"
+          inputMode="numeric"
+          value={qty}
+          disabled={locked}
+          aria-label={`${line.name} 數量`}
+          onChange={(e) => changeQty(e.target.value)}
+        />
+      </label>
+      {qtyError ? <p className="student-error" role="alert">{qtyError}</p> : null}
+      <label className="field">
+        <span>
+          備註（{[...note].length}/{MAX_NOTE_LENGTH}）
+        </span>
+        <input
+          className="input"
+          value={note}
+          disabled={locked}
+          aria-label={`${line.name} 備註`}
+          onChange={(e) => changeNote(e.target.value)}
+        />
+      </label>
+      {noteError ? <p className="student-error" role="alert">{noteError}</p> : null}
+      <div className="row row--between">
+        <span className="money" aria-label={`${line.name} 小計`}>
+          小計 {formatMoney(line.unitPrice * line.quantity)}
+        </span>
+        <button
+          className="btn btn--small"
+          type="button"
+          disabled={locked}
+          aria-label={`移除 ${line.name}`}
+          onClick={() => {
+            removeLine(accountId, line.productId)
+            onError(null)
+          }}
+        >
+          移除
+        </button>
+      </div>
+    </li>
+  )
+}
