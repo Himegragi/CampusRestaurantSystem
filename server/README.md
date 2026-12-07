@@ -50,3 +50,19 @@ npm ci
 | `POST /admin/accounts` `{ email, role, merchantId? }` | ADMIN | 201 `{ accountId }`；400、404、409 |
 
 其他模組用 `@UseGuards(AuthGuard) @Roles('MERCHANT')` 保護端點、`@CurrentActor()` 取得 `Actor`，並匯入 `IdentityModule`。
+
+## 商家與菜單 API（階段 3）
+
+| 端點 | 角色 | 回應 |
+| --- | --- | --- |
+| `POST /admin/merchants` `{ name, location?, pickupInstructions? }` | ADMIN | 201 `{ merchantId }`；400 |
+| `PATCH /admin/merchants/:id` | ADMIN | 200 商家；400、404 |
+| `GET /merchant/me` | MERCHANT | 所屬商家 |
+| `PATCH /merchant/accepting` `{ accepting }` | MERCHANT | 200 商家；400 |
+| `GET /merchant/products` | MERCHANT | 所屬商品（含下架） |
+| `POST /merchant/products` `{ name, unitPrice, available, listed? }` | MERCHANT | 201 商品；400 |
+| `PATCH /merchant/products/:id` | MERCHANT | 200 商品；400、404 |
+| `GET /merchants` | 任何人 | `[{ id, name, location, accepting }]` |
+| `GET /merchants/:id/menu` | 任何人 | 商家資料與上架商品；404 |
+
+商家端點的商家編號只取自 Session；`:id` 不是正整數時回 404。PATCH 只更新有提供的欄位。
