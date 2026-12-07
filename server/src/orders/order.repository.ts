@@ -83,10 +83,10 @@ export class OrderRepository {
     return (await this.withItems(this.db, rows, toOrder))[0] ?? null
   }
 
-  // 商家清單：SQL 不選取 pickup_code 與 student_id；由舊到新
+  // 商家清單：SQL 不選取 pickup_code 與 student_id；由新到舊
   async listForMerchant(merchantId: number, statuses: OrderStatus[]): Promise<MerchantOrderRow[]> {
     const { rows } = await this.db.query(
-      `SELECT ${MERCHANT_COLUMNS} FROM orders WHERE merchant_id = $1 AND status = ANY($2) ORDER BY id`,
+      `SELECT ${MERCHANT_COLUMNS} FROM orders WHERE merchant_id = $1 AND status = ANY($2) ORDER BY id DESC`,
       [merchantId, statuses],
     )
     return this.withItems(this.db, rows, toMerchantRow)

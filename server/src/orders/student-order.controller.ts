@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Headers,
   HttpException,
   Param,
@@ -16,6 +17,7 @@ import { CurrentActor } from '../identity/current-actor.decorator'
 import { Roles } from '../identity/roles.decorator'
 import { AppError, notFound, validationError } from '../shared/errors'
 import type { OrderView } from './order.types'
+import { ORDER_STATUSES, type OrderStatus } from './order-status'
 import { OrderService, type SubmitLine, type SubmitOrderRequest } from './order.service'
 import { SubmissionLog, type SubmissionLogEntry } from './submission-log'
 
@@ -24,11 +26,11 @@ interface ResponseLike {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 const isPositiveInt = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0
 const parseUuid = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null)
-const parseId = (v: string): number | null => (/^[1-9]\d{0,14}$/.test(v) ? Number(v) : null)
+export const parseId = (v: string): number | null => (/^[1-9]\d{0,14}$/.test(v) ? Number(v) : null)
 
 function parseSubmitBody(body: unknown): SubmitOrderRequest {
   if (!isObject(body)) throw validationError('請求內容不正確')
@@ -134,6 +136,15 @@ export class StudentOrderController {
     }
   }
 
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(@CurrentActor() actor: StudentActor, @Param('id') idParam: string, @Body() body: unknown): Promise<OrderView> {
+    const id = parseId(idParam)
+    if (id === null) throw notFound('找不到訂單')
+    const expectedStatus = parseExpectedStatus(body)
+    return (await this.orders.applyCommand(actor, id, { action: 'cancel', expectedStatus })) as OrderView
+  }
+
   @Get('by-submission/:key')
   async getBySubmission(@CurrentActor() actor: StudentActor, @Param('key') key: string): Promise<OrderView> {
     const uuid = parseUuid(key)
@@ -160,4 +171,13 @@ export class StudentOrderController {
     if (!order) throw notFound('找不到訂單')
     return order
   }
+}
+
+export function parseExpectedStatus(body: unknown): OrderStatus {
+  if (!isObject(body)) throw validationError('請求內容不正確')
+  const v = body.expectedStatus
+  if (typeof v !== 'string' || !(ORDER_STATUSES as readonly string[]).includes(v)) {
+    throw validationError('expectedStatus 必填，且必須是有效的訂單狀態')
+  }
+  return v as OrderStatus
 }
