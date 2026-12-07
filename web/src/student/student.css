@@ -25,6 +25,16 @@
 }
 .student-nav__count {
   margin-left: var(--space-1);
+  white-space: nowrap;
+}
+/* 360 px 寬時「結果待確認」標記放不下就換到下一行，文字本身不拆字 */
+.student-nav__link {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-block: var(--space-1);
+}
+.student-nav__label {
+  white-space: nowrap;
 }
 .student-item {
   display: flex;

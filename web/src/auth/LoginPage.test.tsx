@@ -103,7 +103,7 @@ describe('登入頁', () => {
   it.each([
     // 以各區導覽列的連結確認進入了該角色的首頁
     ['STUDENT', '#/student', '我的訂單'],
-    ['MERCHANT', '#/merchant', '店家設定'],
+    ['MERCHANT', '#/merchant', '商家設定'],
     ['ADMIN', '#/admin', '帳號'],
   ])('登入成功後 %s 導向 %s', async (role, hash, text) => {
     let loggedIn = false

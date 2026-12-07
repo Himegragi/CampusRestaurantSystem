@@ -23,7 +23,7 @@ function validate(d: Draft): Validated {
   if (nameErr) return { ok: false, message: nameErr }
   const price = parseIntIn(d.unitPrice, '單價', 1, 9999)
   if (!price.ok) return price
-  const avail = parseIntIn(d.available, '可供應量', 0, 9999)
+  const avail = parseIntIn(d.available, '可用量', 0, 9999)
   if (!avail.ok) return avail
   return {
     ok: true,
@@ -60,7 +60,7 @@ export function ProductsPage() {
             <tr>
               <th>名稱</th>
               <th>單價</th>
-              <th>可供應量</th>
+              <th>可用量</th>
               <th>狀態</th>
               <th>操作</th>
             </tr>
@@ -116,7 +116,7 @@ function CreateForm({ onCreated }: { onCreated: (p: Product) => void }) {
           />
         </label>
         <label className="field">
-          <span>可供應量</span>
+          <span>可用量</span>
           <input
             inputMode="numeric"
             value={draft.available}
@@ -212,7 +212,7 @@ function ProductRow({ product, onSaved }: { product: Product; onSaved: (p: Produ
         <td>
           <input
             className="input"
-            aria-label="編輯可供應量"
+            aria-label="編輯可用量"
             inputMode="numeric"
             value={draft.available}
             onChange={(e) => setDraft({ ...draft, available: e.target.value })}
@@ -267,7 +267,7 @@ function ProductRow({ product, onSaved }: { product: Product; onSaved: (p: Produ
           <button
             type="button"
             className="btn btn--small"
-            aria-label={`${product.name} 可供應量減 1`}
+            aria-label={`${product.name} 可用量減 1`}
             disabled={save.pending || product.available <= 0}
             onClick={() => void adjust(-1)}
           >
@@ -277,7 +277,7 @@ function ProductRow({ product, onSaved }: { product: Product; onSaved: (p: Produ
           <button
             type="button"
             className="btn btn--small"
-            aria-label={`${product.name} 可供應量加 1`}
+            aria-label={`${product.name} 可用量加 1`}
             disabled={save.pending || product.available >= 9999}
             onClick={() => void adjust(1)}
           >
@@ -289,7 +289,7 @@ function ProductRow({ product, onSaved }: { product: Product; onSaved: (p: Produ
         <span className={`badge ${product.listed ? 'badge--success' : 'badge--warning'}`}>
           {product.listed ? '上架' : '下架'}
         </span>
-        {product.available === 0 && <span className="badge badge--danger">無庫存</span>}
+        {product.available === 0 && <span className="badge badge--danger">可用量 0</span>}
       </td>
       <td>
         <button type="button" className="btn btn--small" onClick={startEdit}>

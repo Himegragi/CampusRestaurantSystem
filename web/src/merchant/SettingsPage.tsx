@@ -20,7 +20,7 @@ export function SettingsPage() {
   }
 
   return (
-    <MerchantShell title="店家設定">
+    <MerchantShell title="商家設定">
       {me.loading && !m && (
         <p className="status status--loading" role="status">
           載入中…
@@ -40,7 +40,7 @@ export function SettingsPage() {
             <dt className="muted">取餐說明</dt>
             <dd>{m.pickupInstructions ?? '—'}</dd>
           </dl>
-          <p className="hint">店家名稱、位置與取餐說明由管理員維護。</p>
+          <p className="hint">商家名稱、位置與取餐說明由管理員維護。</p>
           <div className="switch">
             <button
               type="button"

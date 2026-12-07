@@ -1,0 +1,143 @@
+{
+  "generatedAt": "2026-12-07T07:59:41.854Z",
+  "baseURL": "https://localhost",
+  "summary": {
+    "total": 9,
+    "passed": 9
+  },
+  "results": [
+    {
+      "scenario": "S1 管理員建立商家與商家帳號，商家登入後新增商品並開啟接單",
+      "engine": "desktop-chromium",
+      "status": "pass",
+      "durationMs": 5687,
+      "timings": [],
+      "notes": [
+        "NFR-006：建立商家、建立帳號、切換接單開關都先顯示「處理中…」（請求延遲 700 ms 以確保看得到），伺服器回應後才顯示成功",
+        "桌面 1280x800 Chromium；Chrome 與 Edge 皆為 Chromium 引擎，這次只以 Chromium 執行",
+        "商家 E2E-S1-mxcz72r97ym（m-s1-mxcz72r97ym@campus.local）"
+      ],
+      "finishedAt": "2026-12-07T07:55:43.731Z"
+    },
+    {
+      "scenario": "S2 學生下單到商家完成取餐的完整流程（FR-023 ≤ 10 秒）",
+      "engine": "mobile-chromium",
+      "status": "pass",
+      "durationMs": 18818,
+      "timings": [
+        {
+          "name": "FR-023a 學生送單(201) → 商家看板出現新訂單",
+          "ms": 2660
+        },
+        {
+          "name": "FR-023b 商家接單(200) → 學生訂單頁顯示製作中",
+          "ms": 1873
+        }
+      ],
+      "notes": [
+        "FR-019：商家看板（待商家確認、製作中、可取餐三個階段）去除時間／金額／編號後的文字都不含取餐碼，商家 API 回應也沒有 pickupCode 欄位",
+        "NFR-001：備註 <script>alert(1)</script> 在學生訂單頁與商家看板都以純文字顯示，沒有任何 dialog 事件",
+        "NFR-004：學生端 360 px 寬，購物車與訂單頁沒有橫向捲動",
+        "NFR-006：送單與備妥都先顯示「處理中…」，伺服器回應後才進入成功狀態；錯誤取餐碼顯示伺服器訊息且狀態不變"
+      ],
+      "finishedAt": "2026-12-07T07:56:04.364Z"
+    },
+    {
+      "scenario": "S2 學生下單到商家完成取餐的完整流程（FR-023 ≤ 10 秒）",
+      "engine": "mobile-webkit",
+      "status": "pass",
+      "durationMs": 20705,
+      "timings": [
+        {
+          "name": "FR-023a 學生送單(201) → 商家看板出現新訂單",
+          "ms": 1222
+        },
+        {
+          "name": "FR-023b 商家接單(200) → 學生訂單頁顯示製作中",
+          "ms": 3425
+        }
+      ],
+      "notes": [
+        "FR-019：商家看板（待商家確認、製作中、可取餐三個階段）去除時間／金額／編號後的文字都不含取餐碼，商家 API 回應也沒有 pickupCode 欄位",
+        "NFR-001：備註 <script>alert(1)</script> 在學生訂單頁與商家看板都以純文字顯示，沒有任何 dialog 事件",
+        "NFR-004：學生端 360 px 寬，購物車與訂單頁沒有橫向捲動",
+        "NFR-006：送單與備妥都先顯示「處理中…」，伺服器回應後才進入成功狀態；錯誤取餐碼顯示伺服器訊息且狀態不變"
+      ],
+      "finishedAt": "2026-12-07T07:56:46.457Z"
+    },
+    {
+      "scenario": "S3 兩位學生同時搶最後 1 份，只有一位成功",
+      "engine": "mobile-chromium",
+      "status": "pass",
+      "durationMs": 7876,
+      "timings": [],
+      "notes": [
+        "兩個 POST /orders 回應：409 與 201（一個 201、一個 409 INSUFFICIENT_STOCK）；伺服器端訂單數 1，可用量 0",
+        "NFR-002：同時送單沒有造成負的可用量或重複訂單；輸家頁面顯示伺服器訊息「可用量不足」"
+      ],
+      "finishedAt": "2026-12-07T07:56:12.286Z"
+    },
+    {
+      "scenario": "S3 兩位學生同時搶最後 1 份，只有一位成功",
+      "engine": "mobile-webkit",
+      "status": "pass",
+      "durationMs": 7808,
+      "timings": [],
+      "notes": [
+        "兩個 POST /orders 回應：409 與 201（一個 201、一個 409 INSUFFICIENT_STOCK）；伺服器端訂單數 1，可用量 0",
+        "NFR-002：同時送單沒有造成負的可用量或重複訂單；輸家頁面顯示伺服器訊息「可用量不足」"
+      ],
+      "finishedAt": "2026-12-07T07:56:54.317Z"
+    },
+    {
+      "scenario": "S4 同一次送單重複點擊或回應遺失，只成立一張訂單",
+      "engine": "mobile-chromium",
+      "status": "pass",
+      "durationMs": 6946,
+      "timings": [],
+      "notes": [
+        "A dblclick：POST /orders 送出 1 次；B 兩次 click：1 次；兩者都只成立 1 張訂單、可用量各只扣 1",
+        "C：POST 已到伺服器但回應被中斷 → 畫面顯示「連線中斷，結果未確認」且購物車鎖定；重新整理後 0 次 POST、只 GET /orders/by-submission/:key，找到同一張訂單",
+        "D：同一 Idempotency-Key 並行送兩次 → 201 與 200，同一張訂單；最終 4 次送單（A、B、C、D）共 4 張訂單、可用量 20 → 16"
+      ],
+      "finishedAt": "2026-12-07T07:59:28.325Z"
+    },
+    {
+      "scenario": "S4 同一次送單重複點擊或回應遺失，只成立一張訂單",
+      "engine": "mobile-webkit",
+      "status": "pass",
+      "durationMs": 11744,
+      "timings": [],
+      "notes": [
+        "A dblclick：POST /orders 送出 1 次；B 兩次 click：1 次；兩者都只成立 1 張訂單、可用量各只扣 1",
+        "C：POST 已到伺服器但回應被中斷 → 畫面顯示「連線中斷，結果未確認」且購物車鎖定；重新整理後 0 次 POST、只 GET /orders/by-submission/:key，找到同一張訂單",
+        "D：同一 Idempotency-Key 並行送兩次 → 201 與 200，同一張訂單；最終 4 次送單（A、B、C、D）共 4 張訂單、可用量 20 → 16"
+      ],
+      "finishedAt": "2026-12-07T07:59:41.673Z"
+    },
+    {
+      "scenario": "S5 學生取消待商家確認的訂單，可用量加回",
+      "engine": "mobile-chromium",
+      "status": "pass",
+      "durationMs": 5152,
+      "timings": [],
+      "notes": [
+        "可用量 5 → 送單 2 份後 3 → 學生取消後 5；商家 API 確認訂單為 CANCELLED",
+        "NFR-006：取消訂單先顯示「處理中…」，伺服器回應後才顯示「訂單已取消」"
+      ],
+      "finishedAt": "2026-12-07T07:56:24.040Z"
+    },
+    {
+      "scenario": "S5 學生取消待商家確認的訂單，可用量加回",
+      "engine": "mobile-webkit",
+      "status": "pass",
+      "durationMs": 6791,
+      "timings": [],
+      "notes": [
+        "可用量 5 → 送單 2 份後 3 → 學生取消後 5；商家 API 確認訂單為 CANCELLED",
+        "NFR-006：取消訂單先顯示「處理中…」，伺服器回應後才顯示「訂單已取消」"
+      ],
+      "finishedAt": "2026-12-07T07:57:12.685Z"
+    }
+  ]
+}

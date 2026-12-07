@@ -2,7 +2,7 @@ import { MAX_QUANTITY, QUANTITY_MESSAGE, readCart, readPending, validateNote, va
 import type { Cart } from './storage'
 
 // 購物車操作。每次都從 localStorage 重讀再寫回（各分頁共用同一份資料）；
-// 有待確認的送單時購物車不能修改。購物車只存在瀏覽器，加入購物車不會動到庫存。
+// 有待確認的送單時購物車不能修改。購物車只存在瀏覽器，加入購物車不會動到可用量。
 
 export const LOCKED_MESSAGE = '有訂單結果待確認，請先處理後再修改購物車'
 
