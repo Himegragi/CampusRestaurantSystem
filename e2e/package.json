@@ -1,0 +1,13 @@
+{
+  "name": "campus-restaurant-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "端對端驗收測試：以真實瀏覽器操作執行中的系統（mvp/需求.md §7）",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
