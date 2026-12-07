@@ -30,8 +30,8 @@ afterEach(() => {
   window.location.hash = ''
 })
 
-describe('店家與菜單', () => {
-  it('店家列表顯示名稱、位置與接單狀態', async () => {
+describe('商家與菜單', () => {
+  it('商家列表顯示名稱、位置與接單狀態', async () => {
     backend(() =>
       jsonResponse(200, [
         { id: 1, name: '一餐便當', location: '一餐 1F', accepting: true },
