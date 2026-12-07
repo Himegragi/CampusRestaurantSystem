@@ -1,0 +1,47 @@
+import { Link } from '../app/router'
+import type { MerchantSummary } from '../api/types'
+import { StudentShell } from './StudentShell'
+import { errorMessage, useFetch } from './useFetch'
+
+export function MerchantListPage() {
+  const merchants = useFetch<MerchantSummary[]>('/merchants')
+  return (
+    <StudentShell>
+      <h1>店家</h1>
+      {merchants.loading ? (
+        <p className="status status--loading" role="status">
+          載入中…
+        </p>
+      ) : merchants.error !== undefined ? (
+        <div>
+          <p className="status status--error" role="alert">
+            {errorMessage(merchants.error)}
+          </p>
+          <button className="btn" type="button" onClick={merchants.reload}>
+            重新載入
+          </button>
+        </div>
+      ) : merchants.data && merchants.data.length > 0 ? (
+        <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+          {merchants.data.map((m) => (
+            <li key={m.id}>
+              <Link to={`/student/merchants/${m.id}`} className="card student-link-card">
+                <div className="student-item">
+                  <div>
+                    <strong>{m.name}</strong>
+                    <div className="muted">{m.location ?? '未提供位置'}</div>
+                  </div>
+                  <span className={`badge ${m.accepting ? 'badge--success' : 'badge--warning'}`}>
+                    {m.accepting ? '接單中' : '暫停接單'}
+                  </span>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">目前沒有店家</p>
+      )}
+    </StudentShell>
+  )
+}
