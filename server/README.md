@@ -15,10 +15,19 @@ npm ci
 - `npm test`：執行 Vitest（`src/**/*.test.ts` 與 `test/**/*.test.ts`）
 - `npm start`：啟動已編譯的伺服器（預設埠 3000，可用 `PORT` 環境變數調整）
 - `npm run migrate`：執行資料庫 migration（需先 build）
+- `npm run seed:admin`：以 `FIRST_ADMIN_EMAIL` 建立第一位管理員（需先 build 並完成 migration；已存在則不動作，該信箱屬於非管理員帳號時失敗）
 
 ## 驗證
 
 啟動時需要環境變數 `DATABASE_URL`。啟動後 `GET /health` 應回傳 `{"status":"ok","db":"ok"}`，資料庫連不上時回 503 `DB_UNAVAILABLE`。錯誤一律回傳 JSON：`{ code, message, details? }`。
+
+## 環境變數
+
+- `DATABASE_URL`：PostgreSQL 連線字串。
+- `LOGIN_CODE_SECRET`：驗證碼 HMAC 密鑰，至少 32 個字元（`openssl rand -hex 32`），缺少或過短時啟動失敗。
+- `MAILPIT_URL`：Mailpit 的 HTTP 位址（例如 `http://mailpit:8025`），以其 `/api/v1/send` 寄信。
+- `MAIL_FROM`：寄件人信箱。
+- `FIRST_ADMIN_EMAIL`：只有 `seed:admin` 使用。
 
 ## 資料庫與測試
 
