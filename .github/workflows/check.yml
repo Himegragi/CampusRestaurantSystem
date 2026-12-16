@@ -22,3 +22,36 @@ jobs:
         run: node --test "mvp/**/*.test.ts"
       - name: MVP 文件檢查
         run: python3 scripts/check_mvp.py
+
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: 安裝相依套件
+        run: npm ci
+      - name: 型別檢查
+        run: npm run typecheck
+      - name: 編譯
+        run: npm run build
+      # 測試在 DATABASE_URL 未設定時會自行啟動內嵌 PostgreSQL，不需要 postgres service
+      - name: 後端測試
+        run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: 驗證 compose 設定
+        run: |
+          cp .env.example .env
+          docker compose config -q
+      - name: 建置後端映像
+        run: docker build server

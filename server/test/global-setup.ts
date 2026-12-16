@@ -1,0 +1,122 @@
+import { spawn, execFile } from 'node:child_process'
+import { cp, mkdir, rm, stat } from 'node:fs/promises'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
+const PG_USER = 'postgres'
+const PG_PASSWORD = 'password'
+const DB_NAME = 'campus_test'
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer()
+    srv.once('error', reject)
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as net.AddressInfo
+      srv.close(() => resolve(port))
+    })
+  })
+}
+
+async function createDatabase(port: number): Promise<void> {
+  const { Client } = await import('pg')
+  const c = new Client({ host: '127.0.0.1', port, user: PG_USER, password: PG_PASSWORD, database: 'postgres' })
+  await c.connect()
+  try {
+    await c.query(`CREATE DATABASE ${DB_NAME}`)
+  } finally {
+    await c.end()
+  }
+}
+
+type Stop = () => Promise<void>
+
+// 一般路徑：用 embedded-postgres 套件管理
+async function startWithPackage(dir: string, port: number): Promise<Stop> {
+  // 套件只有 ESM 型別，用變數名稱避免 tsc 的 moduleResolution 限制
+  const name = 'embedded-postgres'
+  const { default: EmbeddedPostgres } = await import(name)
+  const pg = new EmbeddedPostgres({
+    databaseDir: dir,
+    port,
+    user: PG_USER,
+    password: PG_PASSWORD,
+    persistent: false,
+    onLog: () => {},
+    onError: () => {},
+  })
+  await pg.initialise()
+  await pg.start()
+  await createDatabase(port)
+  return () => pg.stop()
+}
+
+// Windows 專案路徑含非 ASCII 字元（例如中文資料夾）時，initdb 會因 ANSI 路徑轉換失敗。
+// 改把二進位檔複製到 ASCII 的暫存路徑，自己呼叫 initdb / postgres。
+async function startFromAsciiCopy(srcNative: string, port: number): Promise<Stop> {
+  const root = path.join(os.tmpdir(), 'campus-pg-test')
+  const native = path.join(root, 'native')
+  const marker = path.join(native, 'bin', 'postgres.exe')
+  const ok = await stat(marker).then(() => true, () => false)
+  if (!ok) {
+    await rm(native, { recursive: true, force: true })
+    await mkdir(root, { recursive: true })
+    await cp(srcNative, native, { recursive: true })
+  }
+  const data = path.join(root, `data-${process.pid}`)
+  await rm(data, { recursive: true, force: true })
+  const pwfile = path.join(root, `pw-${process.pid}`)
+  await (await import('node:fs/promises')).writeFile(pwfile, PG_PASSWORD)
+  await run(path.join(native, 'bin', 'initdb.exe'), [
+    `--pgdata=${data}`,
+    '--auth=password',
+    `--username=${PG_USER}`,
+    `--pwfile=${pwfile}`,
+  ])
+  await rm(pwfile, { force: true })
+
+  const server = spawn(path.join(native, 'bin', 'postgres.exe'), ['-D', data, '-p', String(port)], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  })
+  await new Promise<void>((resolve, reject) => {
+    let log = ''
+    server.stderr.on('data', (chunk: Buffer) => {
+      log += chunk.toString()
+      if (log.includes('ready to accept connections')) resolve()
+    })
+    server.once('close', () => reject(new Error(`postgres 提前結束：${log}`)))
+  })
+  await createDatabase(port)
+  return async () => {
+    await run(path.join(native, 'bin', 'pg_ctl.exe'), ['stop', '-D', data, '-m', 'fast'])
+    await rm(data, { recursive: true, force: true })
+  }
+}
+
+// 沒有 DATABASE_URL 時啟動內嵌 PostgreSQL；有的話（例如 CI service）直接使用
+export default async function setup(): Promise<Stop | void> {
+  if (process.env.DATABASE_URL) return
+
+  const dir = path.resolve(__dirname, '../.pg-test')
+  await rm(dir, { recursive: true, force: true })
+  const port = await freePort()
+
+  let stop: Stop
+  const nonAscii = process.platform === 'win32' && /[^\x00-\x7f]/.test(dir)
+  if (nonAscii) {
+    const { createRequire } = await import('node:module')
+    const pkg = createRequire(__filename).resolve('@embedded-postgres/windows-x64')
+    stop = await startFromAsciiCopy(path.resolve(path.dirname(pkg), '..', 'native'), port)
+  } else {
+    stop = await startWithPackage(dir, port)
+  }
+  process.env.DATABASE_URL = `postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${port}/${DB_NAME}`
+
+  return async () => {
+    await stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+}
