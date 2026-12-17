@@ -7,7 +7,7 @@ export function MerchantListPage() {
   const merchants = useFetch<MerchantSummary[]>('/merchants')
   return (
     <StudentShell>
-      <h1>店家</h1>
+      <h1>商家</h1>
       {merchants.loading ? (
         <p className="status status--loading" role="status">
           載入中…
@@ -40,7 +40,7 @@ export function MerchantListPage() {
           ))}
         </ul>
       ) : (
-        <p className="muted">目前沒有店家</p>
+        <p className="muted">目前沒有商家</p>
       )}
     </StudentShell>
   )

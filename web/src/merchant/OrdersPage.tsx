@@ -153,8 +153,8 @@ export function OrdersPage() {
               <th>編號</th>
               <th>時間</th>
               <th>狀態</th>
-              <th>品項</th>
-              <th>總額</th>
+              <th>餐點明細</th>
+              <th>合計</th>
               <th>取消原因</th>
               <th>操作</th>
             </tr>

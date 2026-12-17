@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals())
 function fill(name: string, price: string, available = '3') {
   fireEvent.change(screen.getByLabelText('名稱'), { target: { value: name } })
   fireEvent.change(screen.getByLabelText('單價'), { target: { value: price } })
-  fireEvent.change(screen.getByLabelText('可供應量'), { target: { value: available } })
+  fireEvent.change(screen.getByLabelText('可用量'), { target: { value: available } })
 }
 
 describe('商品管理', () => {
@@ -75,14 +75,14 @@ describe('商品管理', () => {
     expect(posts(calls, 'PATCH')[0].body).toEqual({ unitPrice: 60 })
   })
 
-  it('可供應量歸零後仍是上架', async () => {
+  it('可用量歸零後仍是上架', async () => {
     const { calls } = mockFetch((req) =>
       req.method === 'PATCH' ? jsonResponse(200, prod(1, { available: 0 })) : jsonResponse(200, [prod(1, { available: 1 })]),
     )
     render(<ProductsPage />)
     await screen.findByText('餐點1')
-    fireEvent.click(screen.getByRole('button', { name: '餐點1 可供應量減 1' }))
-    expect(await screen.findByText('無庫存')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '餐點1 可用量減 1' }))
+    expect(await screen.findByText('可用量 0')).toBeTruthy()
     expect(posts(calls, 'PATCH')[0].body).toEqual({ available: 0 })
     const rowEl = screen.getByText('餐點1').closest('tr') as HTMLElement
     expect(within(rowEl).getByText('上架')).toBeTruthy()

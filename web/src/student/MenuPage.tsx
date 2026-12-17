@@ -40,7 +40,7 @@ export function MenuPage({ merchantId }: { merchantId: string }) {
   return (
     <StudentShell>
       <p>
-        <Link to="/student">← 回店家列表</Link>
+        <Link to="/student">← 回商家列表</Link>
       </p>
       {menu.loading ? (
         <p className="status status--loading" role="status">
