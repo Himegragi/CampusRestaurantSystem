@@ -1,0 +1,30 @@
+{
+  // 同時涵蓋後端（Nest 裝飾器）與前端（React JSX）；只做型別檢查，不輸出檔案
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node", "vite/client"],
+    // 受測程式 import 的套件一律指到本資料夾的 node_modules（與 vitest.config.ts 的 dedupe 相同）
+    "paths": {
+      "@server/*": ["../../server/src/*"],
+      "@web/*": ["../../web/src/*"],
+      "@nestjs/*": ["./node_modules/@nestjs/*"],
+      "pg": ["./node_modules/@types/pg"],
+      "rxjs": ["./node_modules/rxjs"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": ["*.ts", "support/**/*.ts", "support/**/*.tsx", "tests/**/*.ts", "tests/**/*.tsx", "../shared/**/*.ts"]
+}
