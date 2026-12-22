@@ -36,6 +36,12 @@ export class NetworkError extends Error {
   }
 }
 
+/** 登入期間收到 401 時的處理（由 AuthProvider 設定）；未登入時為 null */
+let unauthenticatedHandler: (() => void) | null = null
+export function setUnauthenticatedHandler(handler: (() => void) | null): void {
+  unauthenticatedHandler = handler
+}
+
 export interface RequestOptions {
   headers?: Record<string, string>
   /** 呼叫端的中止訊號（例如 usePolling）；中止時拋出 AbortError，不算 NetworkError */
@@ -49,6 +55,8 @@ async function request<T>(
   body: unknown,
   opts: RequestOptions,
 ): Promise<T> {
+  // 記住送出當時的處理函式：上一次登入的請求晚到的 401，不會影響重新登入後的狀態
+  const onUnauthenticated = unauthenticatedHandler
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
@@ -103,6 +111,7 @@ async function request<T>(
     if (!res.ok) {
       const errBody =
         typeof parsed === 'object' && parsed !== null ? (parsed as Partial<ErrorBody>) : {}
+      if (res.status === 401) onUnauthenticated?.()
       throw new ApiError(res.status, errBody, res.headers)
     }
     return parsed as T

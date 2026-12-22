@@ -1,0 +1,17 @@
+{
+  "name": "campus-restaurant-coverage",
+  "version": "0.0.0",
+  "private": true,
+  "description": "量測白箱、黑箱、無框架三套測試的程式碼覆蓋率，用同一種方法計算並比較差異",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "coverage": "node run.mjs"
+  },
+  "dependencies": {
+    "@jridgewell/trace-mapping": "0.3.31",
+    "typescript": "5.9.3"
+  }
+}

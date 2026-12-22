@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, mockFetch } from '../test-utils'
 import { AppRoutes } from './App'
+import { api } from '../api/client'
 import { AuthProvider } from '../auth/AuthProvider'
 import { matchRoute, parseHash } from './router'
 import type { RouteDef } from './router'
+import { useEffect } from 'react'
 
 const account = (role: string) => ({ accountId: 1, email: 'x@school.edu', role, merchantId: null })
 
@@ -43,6 +45,94 @@ describe('router', () => {
     expect(parseHash('').path).toBe('/')
     expect(matchRoute(routes, '/student/orders/a%20b')?.params).toEqual({ id: 'a b' })
     expect(matchRoute(routes, '/student/nope')).toBeNull()
+  })
+})
+
+const unauthenticated = () => jsonResponse(401, { code: 'UNAUTHENTICATED', message: '請先登入' })
+
+/** 開啟時讀取 /data，按鈕送出 /save、/slow 的頁面 */
+function ApiPage() {
+  useEffect(() => {
+    api.get('/data').catch(() => {})
+  }, [])
+  return (
+    <>
+      <p>學生首頁</p>
+      <button onClick={() => void api.post('/save').catch(() => {})}>儲存</button>
+      <button onClick={() => void api.post('/slow').catch(() => {})}>慢的請求</button>
+    </>
+  )
+}
+
+describe('使用中 Session 失效', () => {
+  const flush = async () => {
+    for (let i = 0; i < 3; i++) await act(async () => {})
+  }
+  const click = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name }))
+    await flush()
+  }
+  /** respond 決定 /auth/* 以外的回應；state.loggedIn 決定 /auth/me */
+  async function openApiPage(respond: (path: string) => Response | Promise<Response>) {
+    const state = { loggedIn: true }
+    mockFetch((req) => {
+      if (req.path === '/auth/me') return state.loggedIn ? jsonResponse(200, account('STUDENT')) : unauthenticated()
+      if (req.path === '/auth/code') return jsonResponse(202)
+      if (req.path === '/auth/login') {
+        state.loggedIn = true
+        return jsonResponse(200, { role: 'STUDENT' })
+      }
+      return respond(req.path)
+    })
+    window.location.hash = '#/student'
+    render(
+      <AuthProvider>
+        <AppRoutes routes={[{ path: '/student', render: () => <ApiPage /> }]} />
+      </AuthProvider>,
+    )
+    await flush()
+    return state
+  }
+
+  it.each([
+    ['開啟頁面後的第一個查詢', '/data'],
+    ['之後的操作', '/save'],
+  ])('任何 API 回 401 就導回 #/login 並顯示登入已失效：%s', async (_label, failing) => {
+    await openApiPage((path) => (path === failing ? unauthenticated() : jsonResponse(200, {})))
+    if (failing === '/save') {
+      expect(window.location.hash).toBe('#/student')
+      await click('儲存')
+    }
+    expect(window.location.hash).toBe('#/login')
+    expect(screen.getByRole('alert').textContent).toBe('登入已失效，請重新登入')
+    expect(screen.queryByText('學生首頁')).toBeNull()
+  })
+
+  it.each([403, 404, 409, 500])('回 %i 不影響登入狀態', async (status) => {
+    await openApiPage(() => jsonResponse(status, { code: 'X', message: 'x' }))
+    await click('儲存')
+    expect(window.location.hash).toBe('#/student')
+    expect(screen.getByText('學生首頁')).toBeTruthy()
+  })
+
+  it('重新登入後，上一次登入的請求才回 401：不會再被導回登入頁', async () => {
+    let finishSlow!: (r: Response) => void
+    const slow = new Promise<Response>((r) => (finishSlow = r))
+    const state = await openApiPage((path) => (path === '/slow' ? slow : path === '/save' ? unauthenticated() : jsonResponse(200, {})))
+    await click('慢的請求')
+    state.loggedIn = false
+    await click('儲存')
+    expect(window.location.hash).toBe('#/login')
+
+    fireEvent.change(screen.getByLabelText('電子郵件'), { target: { value: 'x@school.edu' } })
+    await click('寄送驗證碼')
+    fireEvent.change(screen.getByLabelText('驗證碼'), { target: { value: '123456' } })
+    await click('登入')
+    expect(window.location.hash).toBe('#/student')
+    finishSlow(unauthenticated())
+    await flush()
+    expect(window.location.hash).toBe('#/student')
+    expect(screen.getByText('學生首頁')).toBeTruthy()
   })
 })
 

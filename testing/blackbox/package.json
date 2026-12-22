@@ -1,0 +1,16 @@
+{
+  "name": "campus-restaurant-blackbox",
+  "version": "0.0.0",
+  "private": true,
+  "description": "黑箱系統測試：只透過 HTTPS、Mailpit、瀏覽器與 docker compose 的輸出，對執行中的系統逐一判定 STS 的 56 個測試案例",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}
