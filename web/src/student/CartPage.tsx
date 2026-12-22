@@ -283,15 +283,19 @@ function CartLineRow({
   const [qtyError, setQtyError] = useState<string | null>(null)
   const [noteError, setNoteError] = useState<string | null>(null)
 
-  // 其他分頁或改價改了這一筆時同步
-  useEffect(() => {
-    setQty(String(line.quantity))
-    setQtyError(null)
-  }, [line.quantity])
-  useEffect(() => {
-    setNote(line.note)
-    setNoteError(null)
-  }, [line.note])
+  // 其他分頁或改價改了這一筆時同步。在 render 時比對，不用 effect：effect 較晚執行，會蓋掉剛輸入的內容與錯誤
+  const [synced, setSynced] = useState({ quantity: line.quantity, note: line.note })
+  if (synced.quantity !== line.quantity || synced.note !== line.note) {
+    setSynced({ quantity: line.quantity, note: line.note })
+    if (synced.quantity !== line.quantity) {
+      setQty(String(line.quantity))
+      setQtyError(null)
+    }
+    if (synced.note !== line.note) {
+      setNote(line.note)
+      setNoteError(null)
+    }
+  }
   useEffect(() => {
     onInvalid(line.productId, qtyError !== null || noteError !== null)
   }, [line.productId, noteError, onInvalid, qtyError])
