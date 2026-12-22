@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": ["src/orders/order.service.ts", "src/menu/stock-reservation.ts"],
+  "ignorePatterns": [".pg-test", "dist"],
+  "coverageAnalysis": "perTest",
+  "concurrency": 8,
+  "timeoutMS": 30000,
+  "reporters": ["clear-text", "progress", "html", "json"]
+}

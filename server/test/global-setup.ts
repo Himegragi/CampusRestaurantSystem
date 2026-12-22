@@ -46,7 +46,8 @@ async function startWithPackage(dir: string, port: number): Promise<Stop> {
     port,
     user: PG_USER,
     password: PG_PASSWORD,
-    persistent: false,
+    // 資料夾由 setup 的收尾刪除：套件自己刪時不會重試，Windows 上檔案剛釋放時會失敗（EBUSY）
+    persistent: true,
     initdbFlags: ['--encoding=UTF8'],
     onLog: () => {},
     onError: () => {},
@@ -108,7 +109,9 @@ export default async function setup(): Promise<Stop | void> {
     return
   }
 
-  const dir = path.resolve(__dirname, '../.pg-test')
+  // Stryker 會同時開多個測試行程，各用一個資料夾，否則會互相刪除資料庫
+  const suffix = process.env.STRYKER_MUTATOR_WORKER ? `-${process.pid}` : ''
+  const dir = path.resolve(__dirname, `../.pg-test${suffix}`)
   await rm(dir, { recursive: true, force: true })
   const port = await freePort()
 
@@ -126,6 +129,6 @@ export default async function setup(): Promise<Stop | void> {
 
   return async () => {
     await stop()
-    await rm(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }

@@ -1,3 +1,5 @@
 node_modules/
 dist/
 .pg-test/
+.stryker-tmp/
+reports/
