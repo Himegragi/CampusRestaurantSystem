@@ -26,6 +26,8 @@ cd testing
 
 也可以進各自的資料夾執行，見各自的 README。
 
+白箱另外由 GitHub Actions（[check.yml](../.github/workflows/check.yml)）在每次 PR 與 push 到 main 時執行，56 個案例的結果寫在該次執行的摘要頁；黑箱與無框架只在本機執行。
+
 > **會清空本機系統的資料**：黑箱、無框架、覆蓋率重建系統時會執行 `docker compose down -v`，和平常 `docker compose up` 是同一套系統（專案名稱 `campus-restaurant`）。資料庫內容會被刪除，測完也會關閉系統。本機系統有要保留的資料時，先不要執行。
 
 ## 覆蓋率

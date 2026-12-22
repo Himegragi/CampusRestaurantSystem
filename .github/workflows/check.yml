@@ -1,4 +1,4 @@
-# 每次 PR 與 push 到 main 時，執行 MVP 文件檢查與單元測試；執行紀錄就是 HW5 Part B 的測試證據（CI log）。
+# 每次 PR 與 push 到 main 時，執行 MVP 文件檢查、單元測試與白箱測試；執行紀錄就是 HW5 Part B 的測試證據（CI log）。
 name: 檢查
 
 on:
@@ -65,6 +65,29 @@ jobs:
         run: npm test
       - name: 建置
         run: npm run build
+
+  whitebox:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: testing/whitebox
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: testing/whitebox/package-lock.json
+      - name: 安裝相依套件
+        run: npm ci
+      - name: 型別檢查
+        run: npm run typecheck
+      # 自行啟動內嵌 PostgreSQL，不需要 postgres service
+      - name: 白箱測試
+        run: npm test
+      - name: 把 56 個案例的結果寫到執行摘要
+        if: always()
+        run: if ls results/*/report.md > /dev/null 2>&1; then cat results/*/report.md >> "$GITHUB_STEP_SUMMARY"; fi
 
   docker:
     runs-on: ubuntu-latest
