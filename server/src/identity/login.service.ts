@@ -24,7 +24,7 @@ export interface LoginResult {
 const RESEND_COOLDOWN_MS = 60_000
 const MAX_REGENERATE = 10
 
-type IssueOutcome = 'ISSUED' | 'TOO_SOON'
+type IssueOutcome = 'ISSUED' | 'TOO_SOON' | 'EMAIL_SEND_FAILED'
 
 @Injectable()
 export class LoginService {
@@ -53,10 +53,12 @@ export class LoginService {
         return { commit: false, value: 'TOO_SOON' }
       }
       if (existing) {
-        for (let i = 0; i < MAX_REGENERATE && Buffer.from(existing.codeHash).equals(hash); i++) {
+        const previousHash = Buffer.from(existing.codeHash)
+        for (let i = 0; i < MAX_REGENERATE && previousHash.equals(hash); i++) {
           code = this.hasher.generate()
           hash = this.hasher.hash(code)
         }
+        if (previousHash.equals(hash)) return { commit: false, value: 'EMAIL_SEND_FAILED' }
       }
       await this.codes.issue(tx, email, hash, now)
       return { commit: true, value: 'ISSUED' }
@@ -75,7 +77,10 @@ export class LoginService {
         return { kind: 'EMAIL_SEND_FAILED', retryAfterSeconds: await this.remaining(email) }
       }
     }
-    return { kind: 'RESEND_TOO_SOON', retryAfterSeconds: await this.remaining(email) }
+    return {
+      kind: outcome === 'TOO_SOON' ? 'RESEND_TOO_SOON' : outcome,
+      retryAfterSeconds: await this.remaining(email),
+    }
   }
 
   // 讀取已提交的最新 sent_at，並再取一次時間（並行重寄時以新版為準）
