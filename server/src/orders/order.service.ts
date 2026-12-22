@@ -18,6 +18,7 @@ import {
   type Order,
   type OrderItem,
   type OrderOwner,
+  type StatusChange,
   toMerchantOrderView,
   toOrderView,
 } from './order.types'
@@ -56,6 +57,15 @@ const SUBMISSION_KEY_CONSTRAINT = 'orders_student_submission_key'
 function isSubmissionKeyConflict(err: unknown): boolean {
   const e = err as { code?: string; constraint?: string } | null
   return e?.code === UNIQUE_VIOLATION && e.constraint === SUBMISSION_KEY_CONSTRAINT
+}
+
+// 只有改成 CANCELLED 才記錄取消方；ADMIN 已在 applyCommand 開頭被拒，不會進來
+function resolveCancelledBy(
+  to: OrderStatus,
+  role: (StudentActor | MerchantActor)['role'],
+): StatusChange['cancelledBy'] {
+  if (to !== 'CANCELLED') return undefined
+  return role === 'STUDENT' ? 'STUDENT' : 'MERCHANT'
 }
 
 @Injectable()
@@ -171,7 +181,7 @@ export class OrderService {
         status: to,
         at: this.clock.now(),
         reason: command.reason,
-        cancelledBy: to === 'CANCELLED' ? (role === 'STUDENT' ? 'STUDENT' : 'MERCHANT') : undefined,
+        cancelledBy: resolveCancelledBy(to, role),
       })
       // 仍持有列鎖，重讀得到剛寫入的值
       const updated = await this.orders.lockOwned(tx, orderId, owner)
