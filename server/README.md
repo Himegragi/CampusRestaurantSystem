@@ -50,3 +50,23 @@ npm ci
 | `POST /admin/accounts` `{ email, role, merchantId? }` | ADMIN | 201 `{ accountId }`；400、404、409 |
 
 其他模組用 `@UseGuards(AuthGuard) @Roles('MERCHANT')` 保護端點、`@CurrentActor()` 取得 `Actor`，並匯入 `IdentityModule`。
+
+## 商家與菜單 API（階段 3）
+
+| 端點 | 角色 | 回應 |
+| --- | --- | --- |
+| `POST /admin/merchants` `{ name, location?, pickupInstructions? }` | ADMIN | 201 `{ merchantId }`；400 |
+| `PATCH /admin/merchants/:id` | ADMIN | 200 商家；400、404 |
+| `GET /merchant/me` | MERCHANT | 所屬商家 |
+| `PATCH /merchant/accepting` `{ accepting }` | MERCHANT | 200 商家；400 |
+| `GET /merchant/products` | MERCHANT | 所屬商品（含下架） |
+| `POST /merchant/products` `{ name, unitPrice, available, listed? }` | MERCHANT | 201 商品；400 |
+| `PATCH /merchant/products/:id` | MERCHANT | 200 商品；400、404 |
+| `GET /merchants` | 任何人 | `[{ id, name, location, accepting }]` |
+| `GET /merchants/:id/menu` | 任何人 | 商家資料與上架商品；404 |
+
+商家端點的商家編號只取自 Session；`:id` 不是正整數時回 404。PATCH 只更新有提供的欄位。
+
+## MenuForOrders（階段 3，僅內部使用）
+
+`MenuForOrders`（注入 token `MENU_FOR_ORDERS`，實作為 `StockReservation`）是 Orders 在送單交易內呼叫的「檢查並保留」介面，不對外提供 HTTP。`reserveForOrder(tx, request)` 依序鎖商家（共享鎖）與商品（依編號排序），成功時扣減可用量並回傳商家名稱與商品快照；業務拒絕（`MERCHANT_NOT_ACCEPTING`、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK`）以回傳值表示，由呼叫端決定提交或回滾。`releaseForOrder(tx, lines)` 把數量加回（含下架商品，不受 9999 上限限制）。
