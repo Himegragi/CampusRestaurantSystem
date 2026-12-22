@@ -1,4 +1,5 @@
 import { Controller, Get, HttpException, INestApplication, Module } from '@nestjs/common'
+import { createConnection, createServer, type AddressInfo } from 'node:net'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -76,6 +77,56 @@ describe('app e2e', () => {
     expect(res.status).toBe(500)
     expect(res.body).toEqual({ code: 'INTERNAL_ERROR', message: '系統發生錯誤，請稍後再試' })
     expect(JSON.stringify(res.body)).not.toContain('secret')
+  })
+
+  it('真實 PostgreSQL 連線暫時中斷時回 503，恢復後回 200', async () => {
+    const savedUrl = process.env.DATABASE_URL!
+    const target = new URL(savedUrl)
+    let reachable = false
+    const proxy = createServer((client) => {
+      if (!reachable) {
+        client.destroy()
+        return
+      }
+      const upstream = createConnection({
+        host: target.hostname.replace(/^\[(.*)\]$/, '$1'),
+        port: Number(target.searchParams.get('port') || target.port || 5432),
+      })
+      client.on('error', () => upstream.destroy())
+      upstream.on('error', () => client.destroy())
+      client.on('close', () => upstream.destroy())
+      upstream.on('close', () => client.destroy())
+      client.pipe(upstream).pipe(client)
+    })
+    await new Promise<void>((resolve, reject) => {
+      proxy.once('error', reject)
+      proxy.listen(0, '127.0.0.1', resolve)
+    })
+    let recovering: INestApplication | undefined
+    try {
+      const url = new URL(savedUrl)
+      url.hostname = '127.0.0.1'
+      url.port = String((proxy.address() as AddressInfo).port)
+      url.searchParams.delete('port')
+      process.env.DATABASE_URL = url.href
+      const mod = await Test.createTestingModule({ imports: [TestModule] }).compile()
+      recovering = mod.createNestApplication()
+      await recovering.init()
+      const down = await request(recovering.getHttpServer()).get('/health')
+      expect(down.status).toBe(503)
+      expect(down.body.code).toBe('DB_UNAVAILABLE')
+      reachable = true
+      const up = await request(recovering.getHttpServer()).get('/health')
+      expect(up.status).toBe(200)
+      expect(up.body).toEqual({ status: 'ok', db: 'ok' })
+    } finally {
+      process.env.DATABASE_URL = savedUrl
+      try {
+        await recovering?.close()
+      } finally {
+        await new Promise<void>((resolve) => proxy.close(() => resolve()))
+      }
+    }
   })
 
   it('資料庫無法連線時 GET /health 回 503 DB_UNAVAILABLE', async () => {
