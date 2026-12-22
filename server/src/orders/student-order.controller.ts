@@ -69,14 +69,26 @@ const REJECTION_MESSAGES = {
   INSUFFICIENT_STOCK: '可用量不足',
 } as const
 
-// 把例外轉成日誌用的狀態碼與錯誤碼；5xx 一律記 INTERNAL_ERROR
+// 日誌的錯誤碼：5xx 一律記 INTERNAL_ERROR，其他沿用原本的錯誤碼
+function logged(status: number, code: string): { status: number; code: string } {
+  if (status >= 500) return { status, code: 'INTERNAL_ERROR' }
+  return { status, code }
+}
+
+// Nest 內建例外沒有本系統的錯誤碼：400 記 VALIDATION_ERROR，其他記 HTTP_<狀態碼>
+function httpExceptionCode(status: number): string {
+  if (status === 400) return 'VALIDATION_ERROR'
+  return `HTTP_${status}`
+}
+
+// 把例外轉成日誌用的狀態碼與錯誤碼
 function describeError(err: unknown): { status: number; code: string } {
-  if (err instanceof AppError) return err.status >= 500 ? { status: err.status, code: 'INTERNAL_ERROR' } : { status: err.status, code: err.code }
+  if (err instanceof AppError) return logged(err.status, err.code)
   if (err instanceof HttpException) {
     const status = err.getStatus()
-    return { status, code: status >= 500 ? 'INTERNAL_ERROR' : status === 400 ? 'VALIDATION_ERROR' : `HTTP_${status}` }
+    return logged(status, httpExceptionCode(status))
   }
-  return { status: 500, code: 'INTERNAL_ERROR' }
+  return logged(500, 'INTERNAL_ERROR')
 }
 
 @Controller('orders')
