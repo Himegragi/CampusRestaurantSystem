@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { notFound, validationError } from '../shared/errors'
+import { isObject } from '../shared/request-parsing'
 import { MerchantRepository } from './merchant.repository'
 import type {
   MenuView,
@@ -19,10 +20,8 @@ const MAX_STOCK_INPUT = 9999
 const length = (s: string) => [...s].length
 
 function asRecord(body: unknown): Record<string, unknown> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw validationError('請求內容不正確')
-  }
-  return body as Record<string, unknown>
+  if (!isObject(body)) throw validationError('請求內容不正確')
+  return body
 }
 
 // 只做 trim，不處理 HTML（NFR-001）

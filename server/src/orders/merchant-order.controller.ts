@@ -4,11 +4,12 @@ import { AuthGuard } from '../identity/auth.guard'
 import { CurrentActor } from '../identity/current-actor.decorator'
 import { Roles } from '../identity/roles.decorator'
 import { notFound, validationError } from '../shared/errors'
+import { isObject, parseId } from '../shared/request-parsing'
 import { ORDER_ACTIONS, type OrderAction } from './order-state-machine'
 import { ORDER_STATUSES, type OrderStatus } from './order-status'
 import { OrderService, type OrderCommand } from './order.service'
 import type { MerchantOrderView } from './order.types'
-import { isObject, parseExpectedStatus, parseId } from './student-order.controller'
+import { parseExpectedStatus } from './student-order.controller'
 
 const DEFAULT_STATUSES: OrderStatus[] = ['PENDING_ACCEPTANCE', 'PREPARING', 'READY_FOR_PICKUP']
 

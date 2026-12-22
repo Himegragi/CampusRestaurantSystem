@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common'
 import { validationError } from '../shared/errors'
+import { isObject } from '../shared/request-parsing'
 import { AccountService, AccountView } from './account.service'
 import { AuthGuard } from './auth.guard'
 import { Roles } from './roles.decorator'
@@ -18,10 +19,10 @@ export class AccountAdminController {
   @Post()
   @HttpCode(201)
   async create(@Body() body: unknown): Promise<{ accountId: number }> {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    if (!isObject(body)) {
       throw validationError('請求內容不正確')
     }
-    const { email, role, merchantId } = body as Record<string, unknown>
+    const { email, role, merchantId } = body
     if (typeof email !== 'string') throw validationError('信箱格式不正確')
     if (role !== 'MERCHANT' && role !== 'ADMIN') throw validationError('角色只能是商家或管理員')
     if (merchantId !== undefined && merchantId !== null && typeof merchantId !== 'number') {

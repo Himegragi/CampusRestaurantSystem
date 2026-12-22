@@ -4,13 +4,15 @@ import { AuthGuard } from '../identity/auth.guard'
 import { CurrentActor } from '../identity/current-actor.decorator'
 import { Roles } from '../identity/roles.decorator'
 import { notFound, validationError } from '../shared/errors'
+import { isObject, parseId } from '../shared/request-parsing'
 import { MenuService } from './menu.service'
 import type { MenuView, MerchantSummary, MerchantView, ProductView } from './menu.types'
 
 // 非正整數的 :id 一律 404，讓探測編號得不到額外資訊
-function parseId(raw: string): number {
-  if (!/^[1-9][0-9]{0,14}$/.test(raw)) throw notFound()
-  return Number(raw)
+function requireId(raw: string): number {
+  const id = parseId(raw)
+  if (id === null) throw notFound()
+  return id
 }
 
 @Controller('admin/merchants')
@@ -27,7 +29,7 @@ export class MerchantAdminController {
 
   @Patch(':id')
   update(@Param('id') id: string, @Body() body: unknown): Promise<MerchantView> {
-    return this.menu.updateMerchant(parseId(id), body)
+    return this.menu.updateMerchant(requireId(id), body)
   }
 }
 
@@ -44,10 +46,10 @@ export class MerchantSelfController {
 
   @Patch('accepting')
   setAccepting(@CurrentActor() actor: MerchantActor, @Body() body: unknown): Promise<MerchantView> {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    if (!isObject(body)) {
       throw validationError('請求內容不正確')
     }
-    return this.menu.setAccepting(actor.merchantId, (body as Record<string, unknown>).accepting)
+    return this.menu.setAccepting(actor.merchantId, body.accepting)
   }
 }
 
@@ -74,7 +76,7 @@ export class ProductController {
     @Param('id') id: string,
     @Body() body: unknown,
   ): Promise<ProductView> {
-    return this.menu.updateProduct(actor.merchantId, parseId(id), body)
+    return this.menu.updateProduct(actor.merchantId, requireId(id), body)
   }
 }
 
@@ -89,6 +91,6 @@ export class PublicMenuController {
 
   @Get(':id/menu')
   getMenu(@Param('id') id: string): Promise<MenuView> {
-    return this.menu.getMenu(parseId(id))
+    return this.menu.getMenu(requireId(id))
   }
 }
