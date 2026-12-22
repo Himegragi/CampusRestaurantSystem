@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { clearedSessionCookie, sessionCookie } from '../../../server/src/identity/cookies.ts'
-import { assert } from '../lib/check.mjs'
+import { assert, expectError } from '../lib/check.mjs'
 import { appLogsSince } from '../lib/docker.mjs'
 import { BASE_URL, ROOT, newEmail, sleep, uniq } from '../lib/env.mjs'
 import { request, sidFrom } from '../lib/http.mjs'
@@ -35,6 +35,14 @@ test('錯誤回應與系統運作日誌都不含驗證碼、Session 編號與取
   errors.push(['輸錯驗證碼 422', await api.post('/auth/login', { email, code: wrong })])
   errors.push(['60 秒內重寄 429', await api.post('/auth/code', { email })])
   errors.push(['信箱格式錯誤 400', await api.post('/auth/code', { email: 123 })])
+  // 本機部分連續兩點：系統接受這個信箱，但郵件伺服器（Mailpit）拒收，寄信因此失敗
+  const failed = await anon().post('/auth/code', { email: newEmail('mail..fail') })
+  expectError(failed, 503, 'EMAIL_SEND_FAILED', '寄信失敗')
+  assert.doesNotMatch(failed.text, /\d{6}/, '寄信失敗的回應不應含任何 6 位數字')
+  errors.push(['寄信失敗 503', failed])
+  const unauth = await anon().get('/orders')
+  expectError(unauth, 401, 'UNAUTHENTICATED', '未登入')
+  errors.push(['未登入 401', unauth])
   const ok = await api.post('/auth/login', { email, code })
   assert.equal(ok.status, 200)
   const sid = sidFrom(ok.setCookie)

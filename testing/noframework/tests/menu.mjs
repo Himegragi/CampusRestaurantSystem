@@ -280,8 +280,8 @@ test('可用量 1、10 位學生同時送單（全部在鎖前排隊後才放行
   assert.equal((await merchantOrders(m.api)).length, 1)
 }, { serial: true })
 
-// 系統的資料庫連線池最多 10 條（pg 預設），被擋住的請求各占一條，所以這裡只送 8 筆
-test('相反明細順序 (A,B) 與 (B,A) 同時送單（8 筆在鎖前排隊後放行）不會死結，總量一致', ['TC-009-03'], async (t) => {
+// 系統的資料庫連線池最多 10 條（pg 預設），被擋住的請求各占一條，所以每輪只送 8 筆，共 5 輪
+test('相反明細順序 (A,B) 與 (B,A) 各 20 筆（每輪 8 筆在鎖前排隊後放行，共 5 輪）不會死結，總量一致', ['TC-009-03'], async (t) => {
   const m = await merchant({
     products: [
       { name: 'A', unitPrice: 10, available: 100 },
@@ -290,14 +290,16 @@ test('相反明細順序 (A,B) 與 (B,A) 同時送單（8 筆在鎖前排隊後�
   })
   const [a, b] = [m.p('A'), m.p('B')]
   const students = await Promise.all([0, 1, 2, 3].map(() => student('deadlock')))
-  const h = await t.db.begin()
-  await h.exec('SELECT 1 FROM products WHERE id = ANY($1::bigint[]) FOR UPDATE', [[a.id, b.id]])
-  const pending = students.flatMap((s, i) => [0, 1].map((j) => started(() => submit(s, m.id, (i + j) % 2 === 0 ? [line(a), line(b)] : [line(b), line(a)]))))
-  await t.db.waitBlocked(h.pid, 8)
-  await h.commit()
-  const rs = await Promise.all(pending)
-  assert.deepEqual(rs.map((r) => r.status), Array(8).fill(201), rs.filter((r) => r.status !== 201).map((r) => r.text).join('\n'))
-  assert.deepEqual(await stockOf(m.api), { [a.id]: 92, [b.id]: 92 })
+  for (let round = 1; round <= 5; round++) {
+    const h = await t.db.begin()
+    await h.exec('SELECT 1 FROM products WHERE id = ANY($1::bigint[]) FOR UPDATE', [[a.id, b.id]])
+    const pending = students.flatMap((s, i) => [0, 1].map((j) => started(() => submit(s, m.id, (i + j) % 2 === 0 ? [line(a), line(b)] : [line(b), line(a)]))))
+    await t.db.waitBlocked(h.pid, 8)
+    await h.commit()
+    const rs = await Promise.all(pending)
+    assert.deepEqual(rs.map((r) => r.status), Array(8).fill(201), `第 ${round} 輪：${rs.filter((r) => r.status !== 201).map((r) => r.text).join('\n')}`)
+  }
+  assert.deepEqual(await stockOf(m.api), { [a.id]: 60, [b.id]: 60 })
 }, { serial: true })
 
 test('可用量 0 的商品維持上架；送單扣到 0 之後仍上架且仍在學生菜單', ['TC-009-04'], async () => {

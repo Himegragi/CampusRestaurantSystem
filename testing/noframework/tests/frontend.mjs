@@ -12,7 +12,7 @@ import { act, admin, line, merchant, merchantOrders, order, stockOf, student } f
 const web = await loadWeb()
 const { addToCart, setLineNote, setLineQuantity } = web.cart
 const { readCart, readPending, writeCart, writePending, cartTotal, validateNote, validateQuantity } = web.storage
-const { submitCart, queryPending, retryPending, applyNewPrices, canRetry, RETRY_WINDOW_MS } = web.submit
+const { submitCart, queryPending, retryPending, applyNewPrices, canRetry, giveUpPending, RETRY_WINDOW_MS } = web.submit
 const { api, ApiError, NetworkError, NETWORK_ERROR_MESSAGE, DEFAULT_TIMEOUT_MS } = web.client
 
 const serial = { serial: true }
@@ -211,6 +211,55 @@ test('前端送單：查詢得 404 時保留識別不重送；未滿 10 分鐘�
   assert.equal((await retryPending(stu.accountId)).kind, 'expired')
   assert.equal(browser.posts('/orders').length, 0, '滿 10 分鐘不重送')
   assert.equal(RETRY_WINDOW_MS, 10 * 60 * 1000)
+}, serial)
+
+test('前端送單：結果待確認時重試收到 409（PRICE_CHANGED、暫停接單），保留原識別與內容；放棄後才以新價格與新識別送出，舊識別不再使用', ['TC-015-03'], async () => {
+  const { m, stu } = await shop([{ name: '燴飯', unitPrice: 80, available: 10 }])
+  const p = m.p('燴飯')
+  addToCart(stu.accountId, asMerchant(m), p, 2)
+  // 第一次送出沒有到達伺服器，前端無法知道結果
+  browser.fault('POST', '/orders', 'offline')
+  await assert.rejects(submitCart(stu.accountId), NetworkError)
+  const pending = readPending(stu.accountId)
+  const cart = readCart(stu.accountId)
+  assert.equal(pending.uncertain, true)
+
+  const retryRejected = async (code) => {
+    const out = await retryPending(stu.accountId)
+    assert.equal(out.kind, 'rejected-uncertain', code)
+    assert.equal(out.error.status, 409)
+    assert.equal(out.error.code, code)
+    assert.deepEqual(readPending(stu.accountId), pending, `${code}：識別與內容不變`)
+    assert.deepEqual(readCart(stu.accountId), cart, `${code}：購物車不變`)
+  }
+  assert.equal((await m.api.patch(`/merchant/products/${p.id}`, { unitPrice: 95 })).status, 200)
+  await retryRejected('PRICE_CHANGED')
+  assert.equal((await m.api.patch('/merchant/accepting', { accepting: false })).status, 200)
+  await retryRejected('MERCHANT_NOT_ACCEPTING')
+  assert.equal((await m.api.patch('/merchant/accepting', { accepting: true })).status, 200)
+  // 再按送出：只查詢原識別，不產生新的
+  assert.equal((await submitCart(stu.accountId)).kind, 'not-found')
+  const before = browser.posts('/orders')
+  assert.deepEqual(before.map(keyOf), [pending.key, pending.key, pending.key])
+  for (const r of before) assert.deepEqual(r.body, { merchantId: m.id, lines: pending.lines }, '每次都送原內容')
+  assert.deepEqual(await merchantOrders(m.api), [])
+
+  giveUpPending(stu.accountId)
+  assert.equal(readPending(stu.accountId), null)
+  assert.deepEqual(readCart(stu.accountId), cart, '放棄後購物車保留')
+  assert.deepEqual(setLineQuantity(stu.accountId, p.id, 3), { ok: true }, '放棄後購物車可修改')
+  browser.requests = []
+  const changed = await submitCart(stu.accountId)
+  assert.equal(changed.kind, 'price-changed')
+  applyNewPrices(stu.accountId, changed.products)
+  const ok = await submitCart(stu.accountId)
+  assert.equal(ok.kind, 'created')
+  assert.equal(ok.order.total, 285)
+  const keys = browser.posts('/orders').map(keyOf)
+  assert.equal(new Set([pending.key, ...keys]).size, 3, '放棄後每次送出都用新識別')
+  assert.ok(!browser.requests.some((r) => r.path.includes(pending.key) || keyOf(r) === pending.key), '放棄後舊識別不再重送或查詢')
+  assert.equal((await merchantOrders(m.api)).length, 1)
+  assert.equal((await stockOf(m.api))[p.id], 7)
 }, serial)
 
 test('前端送單：連點兩次送出只送出一個 POST /orders，只成立一張訂單、只扣一次', ['TC-015-04'], async () => {

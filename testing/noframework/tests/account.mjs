@@ -465,6 +465,8 @@ test('編輯商家：只更新提供的欄位；不合法 400；不存在 404', 
   matchesObject((await adm.patch(`/admin/merchants/${id}`, { name: newName })).body, { name: newName, location: 'L2' })
   for (const [label, body] of [
     ['空的 PATCH', {}],
+    ['未知欄位', { foo: 1 }],
+    ['不能在這裡改的欄位', { accepting: true }],
     ['名稱空白', { name: '  ' }],
     ['名稱 31 字', { name: '名'.repeat(31) }],
     ['位置 101 字', { location: '位'.repeat(101) }],

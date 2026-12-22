@@ -88,6 +88,34 @@ test('待商家確認 → 製作中 → 可取餐 → 已完成：每一步都�
   assert.equal(row.uncollected_at, null)
 })
 
+test('學生取消、拒單、商家取消寫入取消時間，標記未取寫入未取時間；其他時間欄位不變，回應與資料庫相同', ['TC-016-01'], async (t) => {
+  const { m, stu, p } = await setup()
+  const cases = [
+    ['STUDENT', 'cancel', 'PENDING_ACCEPTANCE', 'cancelledAt', 'cancelled_at'],
+    ['MERCHANT', 'reject', 'PENDING_ACCEPTANCE', 'cancelledAt', 'cancelled_at'],
+    ['MERCHANT', 'cancel', 'PREPARING', 'cancelledAt', 'cancelled_at'],
+    ['MERCHANT', 'cancel', 'READY_FOR_PICKUP', 'cancelledAt', 'cancelled_at'],
+    ['MERCHANT', 'uncollected', 'READY_FOR_PICKUP', 'uncollectedAt', 'uncollected_at'],
+  ]
+  for (const [role, action, from, field, column] of cases) {
+    const label = `${role} 在 ${from} 做 ${action}`
+    const o = await order(stu, m.id, [line(p)])
+    await driveTo(from, o, stu, m.api)
+    const before = await studentOrder(stu, o.id)
+    assert.equal(before[field], null, label)
+    const r = await call(role, action, o, from, stu, m.api)
+    assert.equal(r.status, 200, `${label}：${r.text}`)
+    const after = await studentOrder(stu, o.id)
+    assert.notEqual(after[field], null, `${label}：${field}`)
+    assert.equal(r.body[field], after[field], label)
+    const at = Date.parse(after[field])
+    assert.ok(at >= Date.parse(before[TIME_OF[from]]), `${label}：不應早於上一次轉換`)
+    assert.ok(Math.abs(at - Date.now()) < 60_000, `${label}：應是伺服器現在的時間`)
+    assert.equal(Date.parse(await t.db.value(`SELECT ${column} FROM orders WHERE id = $1`, [o.id])), at, `${label}：資料庫 ${column}`)
+    for (const f of TIME_FIELDS.filter((x) => x !== field)) assert.equal(after[f], before[f], `${label}：${f} 不變`)
+  }
+})
+
 test('列舉「狀態 × 動作 × 角色」：狀態表以外的組合全部 409 且狀態不變；表上的轉換都成功；管理員一律 403', ['TC-016-02', 'TC-017-01', 'TC-020-01'], async () => {
   const { m, stu, p } = await setup()
   const adm = await admin()
