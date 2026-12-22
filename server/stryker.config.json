@@ -5,7 +5,7 @@
   "mutate": ["src/orders/order.service.ts", "src/orders/order-state-machine.ts", "src/menu/stock-reservation.ts"],
   "ignorePatterns": [".pg-test", "dist"],
   "coverageAnalysis": "perTest",
-  "concurrency": 8,
+  "concurrency": "40%",
   "timeoutMS": 30000,
   "reporters": ["clear-text", "progress", "html", "json"]
 }

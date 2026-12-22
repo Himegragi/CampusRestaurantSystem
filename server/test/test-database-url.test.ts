@@ -14,6 +14,14 @@ describe('測試資料庫選擇', () => {
     expect(new URL(process.env.DATABASE_URL!).pathname).toMatch(/_test$/)
   })
 
+  it('mutation testing 不可使用外部資料庫', () => {
+    expect(() => selectTestDatabaseUrl({
+      STRYKER_MUTATOR_WORKER: '0',
+      TEST_DATABASE_URL: 'postgres://localhost/campus_test',
+    })).toThrow('mutation testing')
+    expect(selectTestDatabaseUrl({ STRYKER_MUTATOR_WORKER: '0' })).toBeUndefined()
+  })
+
   it.each([
     '',
     'not-a-url',
