@@ -65,3 +65,4 @@
 | 2026-12-07 | 繼續實作畫面。 | 以 React 完成學生、商家、管理端畫面與送單恢復流程（#22）。 |
 | 2026-12-07 | 繼續進行整合驗收。 | 以 Playwright 跑完需求 §7 五個展示情境並保留截圖與量測，修正畫面用語與窄螢幕版面（#23）。 |
 | 2026-12-22 | 以 Extract Function 重構 `order.service.ts` 中 `cancelledBy` 的巢狀三元運算子，抽成 `resolveCancelledBy()`；不改測試，重構前後跑 `npm test` 與 `npm run typecheck`。 | 抽出模組層級函式，外層條件改為提早返回，參數與回傳型別沿用 `Actor` 與 `StatusChange`；重構前後型別檢查皆無錯誤，197 項測試全數通過。 |
+| 2026-12-22 | 審查人工抽出的 `buildOrderItems()`；把 `ReserveOk` 改成 `type` 匯入，另開分支並開 PR。 | 確認行為不變、型別成立，建議以 `type` 匯入 `ReserveOk`；改好後從 `main` 開分支、跑測試與型別檢查並開 #28，確認與 #27 合併沒有衝突。 |

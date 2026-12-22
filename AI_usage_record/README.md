@@ -12,4 +12,4 @@
 | 2026-11-03 | Codex | [SAD v0.6 架構與先備知識問答](sessions/2026-11-05_SAD_v0.6_架構與先備知識問答.md) | Worker、先備知識、去重、訂單狀態、UML 總覽、圖 11 |
 | 2026-11-05 | Codex | [術語對齊與商品、庫存模組精簡](sessions/2026-11-05_Codex_術語對齊與商品庫存模組精簡.md) | PRD/SRS/SAD 術語對齊，精簡 Catalog 與 Resources 模組，commit 與分支 |
 | 2026-12-07 | Claude Code | [MVP 六階段實作](sessions/2026-12-07_Claude_MVP六階段實作.md) | Opus 拆分與審查、Sonnet 子代理實作 MVP 六個階段（PR #17、#19～#23），Docker 安裝與 §7 驗收展示 |
-| 2026-12-22 | Claude Code | [cancelledBy 重構](sessions/2026-12-22_Claude_cancelledBy重構.md) | 以 Extract Function 把 `OrderService.applyCommand` 中 `cancelledBy` 的巢狀三元運算子抽成 `resolveCancelledBy()`，重構前後跑測試與型別檢查 |
+| 2026-12-22 | Claude Code | [cancelledBy 重構](sessions/2026-12-22_Claude_cancelledBy重構.md) | 以 Extract Function 把 `OrderService.applyCommand` 中 `cancelledBy` 的巢狀三元運算子抽成 `resolveCancelledBy()`，重構前後跑測試與型別檢查（#27）；審查人工抽出的 `buildOrderItems()` 並另開 PR（#28） |
