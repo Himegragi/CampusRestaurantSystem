@@ -16,11 +16,11 @@ import { AuthGuard } from '../identity/auth.guard'
 import { CurrentActor } from '../identity/current-actor.decorator'
 import { Roles } from '../identity/roles.decorator'
 import { AppError, notFound, validationError } from '../shared/errors'
+import { isObject, parseId } from '../shared/request-parsing'
 import type { OrderView } from './order.types'
 import { ORDER_STATUSES, type OrderStatus } from './order-status'
 import { OrderService, type SubmitLine, type SubmitOrderRequest } from './order.service'
 import { SubmissionLog, type SubmissionLogEntry } from './submission-log'
-import { isObject } from '../shared/request-parsing'
 
 interface ResponseLike {
   status(code: number): unknown
@@ -29,7 +29,6 @@ interface ResponseLike {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isPositiveInt = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0
 const parseUuid = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null)
-export const parseId = (v: string): number | null => (/^[1-9]\d{0,14}$/.test(v) ? Number(v) : null)
 
 function parseSubmitBody(body: unknown): SubmitOrderRequest {
   if (!isObject(body)) throw validationError('請求內容不正確')
