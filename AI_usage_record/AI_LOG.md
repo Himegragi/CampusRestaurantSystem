@@ -66,3 +66,5 @@
 | 2026-12-07 | 繼續進行整合驗收。 | 以 Playwright 跑完需求 §7 五個展示情境並保留截圖與量測，修正畫面用語與窄螢幕版面（#23）。 |
 | 2026-12-22 | 以 Extract Function 重構 `order.service.ts` 中 `cancelledBy` 的巢狀三元運算子，抽成 `resolveCancelledBy()`；不改測試，重構前後跑 `npm test` 與 `npm run typecheck`。 | 抽出模組層級函式，外層條件改為提早返回，參數與回傳型別沿用 `Actor` 與 `StatusChange`；重構前後型別檢查皆無錯誤，197 項測試全數通過。 |
 | 2026-12-22 | 審查人工抽出的 `buildOrderItems()`；把 `ReserveOk` 改成 `type` 匯入，另開分支並開 PR。 | 確認行為不變、型別成立，建議以 `type` 匯入 `ReserveOk`；改好後從 `main` 開分支、跑測試與型別檢查並開 #28，確認與 #27 合併沒有衝突。 |
+| 2026-12-22 | 對照期末要求（附講義與期末要求 PDF），檢查專案是否符合。 | 逐項對照 repo：重構符合一人工一 agent，但缺第三個 code smell、名稱不是講義用語、PR 未經人工 review；另缺 mutation score、人寫與 AI 寫測試的區分、STS 核准與一頁 AI 使用紀錄。 |
+| 2026-12-22 | 寫第三個 code smell 的說明、把 PR 說明的名稱改成講義用語、起草一頁 AI Usage Log，並補 AI 使用紀錄。 | 新增 `refactoring/README.md`（Primitive Obsession：信箱全程是 `string`）與一頁 AI 使用紀錄草稿，開 #30；#27、#28 說明改用 Complex Conditionals、Extract Method。 |
