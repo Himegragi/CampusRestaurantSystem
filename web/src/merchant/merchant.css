@@ -49,6 +49,7 @@
   vertical-align: top;
 }
 .orders__items {
+  overflow-wrap: anywhere;
   margin: 0;
   padding-left: var(--space-4);
 }
