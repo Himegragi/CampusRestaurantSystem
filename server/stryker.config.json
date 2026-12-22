@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],
-  "mutate": ["src/orders/order.service.ts", "src/menu/stock-reservation.ts"],
+  "mutate": ["src/orders/order.service.ts", "src/orders/order-state-machine.ts", "src/menu/stock-reservation.ts"],
   "ignorePatterns": [".pg-test", "dist"],
   "coverageAnalysis": "perTest",
   "concurrency": 8,
