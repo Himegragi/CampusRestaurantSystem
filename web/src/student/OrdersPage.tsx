@@ -3,7 +3,7 @@ import type { OrderView } from '../api/types'
 import { api } from '../api/client'
 import { StaleNotice } from '../ui/StaleNotice'
 import { formatMoney, formatTime, orderStatusLabel } from '../ui/format'
-import { usePolling } from '../ui/usePolling'
+import { usePolling, type PollingResult } from '../ui/usePolling'
 import { StudentShell } from './StudentShell'
 import { errorMessage } from './useFetch'
 
@@ -17,17 +17,7 @@ export function OrdersPage({ page }: { page: number }) {
     <StudentShell>
       <h1>我的訂單</h1>
       <StaleNotice stale={polling.stale} />
-      {polling.loading ? (
-        <p className="status status--loading" role="status">
-          載入中…
-        </p>
-      ) : !orders ? (
-        <p className="status status--error" role="alert">
-          {errorMessage(polling.error)}
-        </p>
-      ) : orders.length === 0 ? (
-        <p className="muted">{page > 1 ? '這一頁沒有訂單' : '還沒有訂單'}</p>
-      ) : (
+      {orders && orders.length > 0 ? (
         <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
           {orders.map((o) => (
             <li key={o.id}>
@@ -44,6 +34,8 @@ export function OrdersPage({ page }: { page: number }) {
             </li>
           ))}
         </ul>
+      ) : (
+        <OrderListStatus polling={polling} page={page} />
       )}
       <div className="student-pager">
         <button className="btn" type="button" disabled={page <= 1} onClick={() => go(page - 1)}>
@@ -61,4 +53,23 @@ export function OrdersPage({ page }: { page: number }) {
       </div>
     </StudentShell>
   )
+}
+
+/** 沒有訂單可列時顯示的狀態：載入中、載入失敗，或這一頁沒有訂單 */
+function OrderListStatus({ polling, page }: { polling: PollingResult<OrderView[]>; page: number }) {
+  if (polling.loading) {
+    return (
+      <p className="status status--loading" role="status">
+        載入中…
+      </p>
+    )
+  }
+  if (!polling.data) {
+    return (
+      <p className="status status--error" role="alert">
+        {errorMessage(polling.error)}
+      </p>
+    )
+  }
+  return <p className="muted">{page > 1 ? '這一頁沒有訂單' : '還沒有訂單'}</p>
 }
