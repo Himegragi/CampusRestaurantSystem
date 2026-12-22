@@ -89,7 +89,7 @@ describe('FR-013 確認新價格', () => {
     mount('#/student/cart')
     await screen.findByText('合計')
     submit()
-    await screen.findByText('結果待確認')
+    await screen.findByRole('heading', { name: '結果待確認' })
     await screen.findByText('連線中斷，結果未確認')
     const original = storedPending(1)!
     expect(original.uncertain).toBe(true)
@@ -128,7 +128,7 @@ describe('FR-015 結果查證與恢復送單', () => {
     const first = mount('#/student/cart')
     await screen.findByText('合計')
     submit()
-    await screen.findByText('結果待確認')
+    await screen.findByRole('heading', { name: '結果待確認' })
     const key = storedPending(1)!.key
     first.unmount()
     window.location.hash = '#/student/cart'
@@ -218,7 +218,7 @@ describe('FR-015 結果查證與恢復送單', () => {
     )
     // A
     const a = mount('#/student/cart')
-    await screen.findByText('結果待確認')
+    await screen.findByRole('heading', { name: '結果待確認' })
     await waitFor(() => expect(submissionGets(calls)).toHaveLength(1))
     a.unmount()
 
@@ -227,7 +227,7 @@ describe('FR-015 結果查證與恢復送單', () => {
     const callsBeforeB = calls.length
     const b = mount('#/student/cart')
     await screen.findByText('購物車是空的。')
-    expect(screen.queryByText('結果待確認')).toBeNull()
+    expect(screen.queryByRole('heading', { name: '結果待確認' })).toBeNull()
     expect(screen.queryByText('雞腿飯')).toBeNull()
     expect(calls.slice(callsBeforeB).filter((c) => c.path !== '/auth/me')).toHaveLength(0)
     b.unmount()
@@ -237,7 +237,7 @@ describe('FR-015 結果查證與恢復送單', () => {
     session.accountId = 1
     const callsBeforeA = calls.length
     mount('#/student/cart')
-    await screen.findByText('結果待確認')
+    await screen.findByRole('heading', { name: '結果待確認' })
     await waitFor(() => expect(submissionGets(calls.slice(callsBeforeA))).toHaveLength(1))
     expect(posts(calls)).toHaveLength(0)
     expect(submissionGets(calls).every((c) => c.path === `/orders/by-submission/${KEY}`)).toBe(true)
@@ -275,7 +275,7 @@ describe('FR-015 結果查證與恢復送單', () => {
     await within(tab2.container).findByText('合計')
 
     fireEvent.click(within(tab1.container).getByRole('button', { name: '送出訂單' }))
-    await within(tab1.container).findByText('結果待確認')
+    await within(tab1.container).findByRole('heading', { name: '結果待確認' })
     const key = storedPending(1)!.key
     expect(posts(calls)).toHaveLength(1)
 
@@ -366,7 +366,7 @@ describe('FR-015 結果查證與恢復送單', () => {
       return jsonResponse(200, order({ id: 6 }))
     })
     mount('#/student/cart')
-    await screen.findByText('結果待確認')
+    await screen.findByRole('heading', { name: '結果待確認' })
     expect((screen.getByLabelText('雞腿飯 數量') as HTMLInputElement).disabled).toBe(true)
     click('放棄這次送單')
     await screen.findByText(/請到「我的訂單」確認/)

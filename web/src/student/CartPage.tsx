@@ -207,12 +207,12 @@ function CartView({ accountId }: { accountId: number }) {
       {lines.length === 0 ? (
         <div className="card">
           <p>購物車是空的。</p>
-          <Link to="/student">去逛逛店家</Link>
+          <Link to="/student">去逛逛商家</Link>
         </div>
       ) : (
         <>
           <p className="muted">
-            店家：<strong>{cart?.merchantName}</strong>
+            商家：<strong>{cart?.merchantName}</strong>
           </p>
           {editError ? (
             <p className="status status--error" role="alert">
