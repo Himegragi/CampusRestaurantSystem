@@ -8,7 +8,8 @@ import { ORDER_ACTIONS, type OrderAction } from './order-state-machine'
 import { ORDER_STATUSES, type OrderStatus } from './order-status'
 import { OrderService, type OrderCommand } from './order.service'
 import type { MerchantOrderView } from './order.types'
-import { isObject, parseExpectedStatus, parseId } from './student-order.controller'
+import { parseExpectedStatus, parseId } from './student-order.controller'
+import { isObject } from '../shared/request-parsing'
 
 const DEFAULT_STATUSES: OrderStatus[] = ['PENDING_ACCEPTANCE', 'PREPARING', 'READY_FOR_PICKUP']
 
