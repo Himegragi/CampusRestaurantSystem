@@ -24,5 +24,5 @@ npm ci
 
 - `Db.transaction(fn)` 依 SDS §2.2：`fn` 回傳 `{ commit, value }` 決定提交或回滾，拋出例外則回滾後往外拋；`Tx` 離開 `fn` 後不能再用。
 - Migration 是 `migrations/NNNN_說明.sql`，依檔名順序各自在一個交易內套用，紀錄在 `schema_migrations`，見 [migrations/README.md](migrations/README.md)。
-- `npm test` 沒有設定 `DATABASE_URL` 時，會自動啟動內嵌的 PostgreSQL 17（`embedded-postgres`），測試結束後關閉並刪除資料；有設定時直接使用該資料庫。
+- `npm test` 忽略繼承的 `DATABASE_URL`，預設啟動內嵌 PostgreSQL 17（`embedded-postgres`），測試結束後關閉並刪除資料。若要使用外部資料庫，請以 `TEST_DATABASE_URL` 指定專用資料庫，名稱須以 `_test` 結尾。測試會清除該資料庫中的表格或資料。
 - Windows 上專案路徑含中文時，`initdb` 無法處理該路徑，測試會把 PostgreSQL 執行檔複製到 `%TEMP%\campus-pg-test` 再啟動（第一次約 100 MB）。
