@@ -41,7 +41,7 @@ jobs:
         run: npm run typecheck
       - name: 編譯
         run: npm run build
-      # 測試在 DATABASE_URL 未設定時會自行啟動內嵌 PostgreSQL，不需要 postgres service
+      # 測試預設啟動內嵌 PostgreSQL，不需要 postgres service
       - name: 後端測試
         run: npm test
 

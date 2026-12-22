@@ -233,6 +233,23 @@ describe('Identity HTTP（登入、授權、安全）', () => {
       expect((await login(fresh)).status).toBe(422)
     })
 
+    it('重抽用盡仍是舊碼時回 503，保留原列且不寄信', async () => {
+      const hasher = app.get(CodeHasher)
+      const generate = vi.spyOn(hasher, 'generate').mockReturnValue('111111')
+      expect((await requestCode()).status).toBe(202)
+      const readCode = () => dbOne('SELECT * FROM login_codes WHERE email = $1', [EMAIL])
+      const before = await readCode()
+
+      clock.set(at(60 * SEC))
+      const res = await requestCode()
+      expect(res.status).toBe(503)
+      expect(res.body.code).toBe('EMAIL_SEND_FAILED')
+      expect(res.headers['retry-after']).toBe('0')
+      expect(generate).toHaveBeenCalledTimes(12)
+      expect(sender.calls).toBe(1)
+      expect(await readCode()).toEqual(before)
+    })
+
     it('新碼與舊碼相同時重抽（雜湊與舊的不同）', async () => {
       const hasher = app.get(CodeHasher)
       const spy = vi.spyOn(hasher, 'generate').mockReturnValueOnce('111111')
