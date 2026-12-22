@@ -10,6 +10,7 @@
     "start": "node dist/main.js",
     "test": "vitest run",
     "migrate": "node dist/shared/migrate.js",
+    "seed:admin": "node dist/identity/seed-admin.js",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

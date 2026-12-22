@@ -4,6 +4,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { runMigrations } from '../src/shared/migrate'
 import { selectTestDatabaseUrl } from './test-database-url'
 
 const run = promisify(execFile)
@@ -46,6 +47,7 @@ async function startWithPackage(dir: string, port: number): Promise<Stop> {
     user: PG_USER,
     password: PG_PASSWORD,
     persistent: false,
+    initdbFlags: ['--encoding=UTF8'],
     onLog: () => {},
     onError: () => {},
   })
@@ -75,6 +77,7 @@ async function startFromAsciiCopy(srcNative: string, port: number): Promise<Stop
     `--pgdata=${data}`,
     '--auth=password',
     `--username=${PG_USER}`,
+    '--encoding=UTF8',
     `--pwfile=${pwfile}`,
   ])
   await rm(pwfile, { force: true })
@@ -101,6 +104,7 @@ export default async function setup(): Promise<Stop | void> {
   const externalUrl = selectTestDatabaseUrl(process.env)
   if (externalUrl) {
     process.env.DATABASE_URL = externalUrl
+    await runMigrations(externalUrl)
     return
   }
 
@@ -118,6 +122,7 @@ export default async function setup(): Promise<Stop | void> {
     stop = await startWithPackage(dir, port)
   }
   process.env.DATABASE_URL = `postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${port}/${DB_NAME}`
+  await runMigrations(process.env.DATABASE_URL)
 
   return async () => {
     await stop()
