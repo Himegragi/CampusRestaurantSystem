@@ -4,6 +4,7 @@ import { AuthGuard } from '../identity/auth.guard'
 import { CurrentActor } from '../identity/current-actor.decorator'
 import { Roles } from '../identity/roles.decorator'
 import { notFound, validationError } from '../shared/errors'
+import { isObject } from '../shared/request-parsing'
 import { MenuService } from './menu.service'
 import type { MenuView, MerchantSummary, MerchantView, ProductView } from './menu.types'
 
@@ -44,10 +45,10 @@ export class MerchantSelfController {
 
   @Patch('accepting')
   setAccepting(@CurrentActor() actor: MerchantActor, @Body() body: unknown): Promise<MerchantView> {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    if (!isObject(body)) {
       throw validationError('請求內容不正確')
     }
-    return this.menu.setAccepting(actor.merchantId, (body as Record<string, unknown>).accepting)
+    return this.menu.setAccepting(actor.merchantId, body.accepting)
   }
 }
 

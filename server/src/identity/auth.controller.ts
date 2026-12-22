@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common'
 import { AppError, validationError } from '../shared/errors'
+import { isObject } from '../shared/request-parsing'
 import type { Actor } from './actor'
 import { AccountService, AccountView } from './account.service'
 import { AuthGuard } from './auth.guard'
@@ -11,9 +12,6 @@ interface ResponseLike {
   status(code: number): unknown
   setHeader(name: string, value: string): unknown
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 @Controller('auth')
 export class AuthController {
