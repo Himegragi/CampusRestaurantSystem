@@ -4,6 +4,7 @@ import {
   MENU_FOR_ORDERS,
   type MenuForOrders,
   type ReserveLine,
+  type ReserveOk,
   type ReserveRejected,
 } from '../menu/menu-for-orders'
 import { CLOCK, Clock } from '../shared/clock'
@@ -90,17 +91,7 @@ export class OrderService {
           return { commit: false, value: null }
         }
         // 金額只用快照單價計算，不採信前端
-        const items: OrderItem[] = request.lines.map((l) => {
-          const snap = reserved.snapshotsByProductId.get(l.productId)!
-          return {
-            productId: l.productId,
-            name: snap.name,
-            unitPrice: snap.unitPrice,
-            quantity: l.quantity,
-            subtotal: snap.unitPrice * l.quantity,
-            note: l.note,
-          }
-        })
+        const items: OrderItem[] = this.buildOrderItems(request, reserved)
         const order = await this.orders.insert(
           tx,
           {
@@ -126,6 +117,20 @@ export class OrderService {
     if (again) return { kind: 'EXISTING', order: toOrderView(again) }
     if (rejected) return { kind: 'REJECTED', reason: rejected }
     throw new Error('送單識別衝突，但查不到原訂單')
+  }
+
+  private buildOrderItems(request: SubmitOrderRequest, reserved: ReserveOk): OrderItem[] {
+    return request.lines.map((l) => {
+      const snap = reserved.snapshotsByProductId.get(l.productId)!
+      return {
+        productId: l.productId,
+        name: snap.name,
+        unitPrice: snap.unitPrice,
+        quantity: l.quantity,
+        subtotal: snap.unitPrice * l.quantity,
+        note: l.note,
+      }
+    })
   }
 
   async listForStudent(actor: StudentActor, page: number): Promise<OrderView[]> {
