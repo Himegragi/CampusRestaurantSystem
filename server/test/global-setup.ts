@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { runMigrations } from '../src/shared/migrate'
+import { selectTestDatabaseUrl } from './test-database-url'
 
 const run = promisify(execFile)
 const PG_USER = 'postgres'
@@ -99,10 +100,11 @@ async function startFromAsciiCopy(srcNative: string, port: number): Promise<Stop
   }
 }
 
-// 沒有 DATABASE_URL 時啟動內嵌 PostgreSQL；有的話（例如 CI service）直接使用
 export default async function setup(): Promise<Stop | void> {
-  if (process.env.DATABASE_URL) {
-    await runMigrations(process.env.DATABASE_URL)
+  const externalUrl = selectTestDatabaseUrl(process.env)
+  if (externalUrl) {
+    process.env.DATABASE_URL = externalUrl
+    await runMigrations(externalUrl)
     return
   }
 

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Client } from 'pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/shared/db'
 
 describe('Db', () => {
@@ -15,6 +16,24 @@ describe('Db', () => {
 
   const count = async (id: number) =>
     (await db.query('SELECT count(*)::int AS n FROM db_test_items WHERE id = $1', [id])).rows[0].n
+
+  it('閒置連線被終止後，連線池仍可查詢', async () => {
+    const db = new Db()
+    const killer = new Client({ connectionString: process.env.DATABASE_URL })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { rows: [{ pid }] } = await db.query('SELECT pg_backend_pid() AS pid')
+      await killer.connect()
+      const { rows: [{ terminated }] } = await killer.query('SELECT pg_terminate_backend($1) AS terminated', [pid])
+      expect(terminated).toBe(true)
+      await vi.waitFor(() => expect(log.mock.calls).toEqual([[expect.any(String)]]))
+      expect((await db.query('SELECT 1 AS value')).rows[0].value).toBe(1)
+    } finally {
+      log.mockRestore()
+      await killer.end()
+      await db.onModuleDestroy()
+    }
+  })
 
   it('缺少 DATABASE_URL 時建構失敗', () => {
     const saved = process.env.DATABASE_URL

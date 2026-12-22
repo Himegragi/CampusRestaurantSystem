@@ -19,6 +19,7 @@ export class Db implements OnModuleDestroy {
     }
     // 每條連線的時區固定為 Asia/Taipei（DR-002）；隔離等級用預設 READ COMMITTED（DD-2）
     this.pool = new Pool({ connectionString, options: '-c TimeZone=Asia/Taipei' })
+    this.pool.on('error', (err: Error) => console.error(err.message))
   }
 
   query<R extends QueryResultRow = any>(text: string, params?: unknown[]): Promise<QueryResult<R>> {
