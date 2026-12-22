@@ -2,7 +2,7 @@ import { test as base, expect, chromium } from '@playwright/test'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { BASE_URL, EVIDENCE_DIR } from './helpers'
+import { BASE_URL, DESKTOP_VIEWPORT, EVIDENCE_DIR } from './environment'
 
 export const SHOT_DIR = join(EVIDENCE_DIR, 'screenshots')
 
@@ -12,7 +12,7 @@ interface Fixtures {
   engine: string
   /** 開一個學生用的手機 context（引擎與寬度由目前的 project 決定） */
   student: () => Promise<Page>
-  /** 開一個商家／管理用的桌面 Chromium context（1280x800） */
+  /** 開一個商家／管理用的桌面 Chromium context（1024x768） */
   desk: () => Promise<Page>
   /** 全頁截圖：<scenario>-<engine>-<nn>-<step>.png */
   shot: (page: Page, step: string) => Promise<void>
@@ -73,7 +73,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       const ctx = await deskBrowser.newContext({
         baseURL: BASE_URL,
         ignoreHTTPSErrors: true,
-        viewport: { width: 1280, height: 800 },
+        viewport: DESKTOP_VIEWPORT,
         locale: 'zh-TW',
         timezoneId: 'Asia/Taipei',
       })

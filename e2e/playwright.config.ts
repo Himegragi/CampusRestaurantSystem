@@ -1,7 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import { BASE_URL, DESKTOP_VIEWPORT } from './environment'
+
 // NFR-004 的三個執行環境：
-//   desktop-chromium：商家與管理端，1280x800（Chrome 與 Edge 都是 Chromium 引擎）
+//   desktop-chromium：商家與管理端，1024x768（Chrome 與 Edge 都是 Chromium 引擎）
 //   mobile-chromium ：學生端，Pixel 5 設定檔、寬度 360（手機版 Chrome 的引擎）
 //   mobile-webkit   ：學生端，iPhone 12 設定檔、寬度 360（手機版 Safari 的引擎）
 // 情境 2～5 同時需要學生（手機）與商家（桌面）：測試本身用 fixtures 另開桌面 Chromium context。
@@ -15,7 +17,7 @@ export default defineConfig({
   globalSetup: './global-setup.ts',
   reporter: [['list'], ['./reporter.ts']],
   use: {
-    baseURL: 'https://localhost',
+    baseURL: BASE_URL,
     ignoreHTTPSErrors: true,
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
@@ -25,7 +27,7 @@ export default defineConfig({
     {
       name: 'desktop-chromium',
       testMatch: /scenario-1-.*\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+      use: { ...devices['Desktop Chrome'], viewport: DESKTOP_VIEWPORT },
     },
     {
       name: 'mobile-chromium',
