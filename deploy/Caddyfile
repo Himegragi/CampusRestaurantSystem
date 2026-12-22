@@ -1,0 +1,13 @@
+# 反向代理：SITE_ADDRESS 由環境變數提供，預設 localhost（本機用 Caddy 內建 CA 簽發 HTTPS）。
+# 不送 HSTS：本機 localhost 一旦收到，瀏覽器會把所有 localhost 連線強制轉成 HTTPS；HTTP 轉 HTTPS 由 Caddy 自動處理。
+{$SITE_ADDRESS:localhost} {
+	tls internal
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+	}
+
+	reverse_proxy app:3000
+}

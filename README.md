@@ -22,6 +22,17 @@ MVP 決定前寫好的完整版需求與設計，保持原樣，只在想了解�
 | [術語一致性檢查](docs/術語一致性檢查.md) | PRD、SRS、SAD 之間的術語問題與處理狀態 |
 | [領域詞彙](CONTEXT.md) | 已確認的領域用語及應避免的說法 |
 
+## 本機啟動（Docker Compose）
+
+需要 Docker Compose 2。
+
+1. 複製環境變數範本：`cp .env.example .env`，必要時修改密碼。
+2. 啟動：`docker compose up --build`。`app` 會先跑資料庫 migration 再啟動。
+3. 開啟 `https://localhost`；瀏覽器會警告 Caddy 內建 CA 不受信任，本機開發可略過。
+4. 系統寄出的信都進 Mailpit，網址 `http://127.0.0.1:8025`。
+
+後端的開發與測試方式見 [server/README.md](server/README.md)。
+
 ## 腳本
 
 都以 Python 3 執行，只用標準函式庫。`check_sds.py`、`sds_status.py`、`build_review_prompt.py`、`extract_sad_diagrams.py` 屬於完整版 SDS 的舊流程，MVP 不使用。
