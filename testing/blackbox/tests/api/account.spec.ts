@@ -70,6 +70,7 @@ test('不存在與已使用的驗證碼回 422，且不寫入資料', tc('TC-001
   const code = await sys.requestCode(first, email)
   expect((await login(first, email, code)).status).toBe(200)
   expectInvalid(await login(await sys.anon(), email, code), '已使用的驗證碼')
+  expect((await first.get('/auth/me')).status, '第一次登入的 Session 不受影響').toBe(200)
 })
 
 test('兩個請求同時兌換同一組正確碼：一個 200、一個 422，只有一個 Session 有效', tc('TC-001-02'), async ({ sys }) => {
@@ -446,6 +447,8 @@ test('編輯商家：只更新提供的欄位；不合法 400；不存在 404', 
   expect((await admin.patch(`/admin/merchants/${id}`, { name: newName })).body).toMatchObject({ name: newName, location: 'L2' })
   for (const [label, body] of [
     ['空的 PATCH', {}],
+    ['未知欄位', { foo: 1 }],
+    ['不能在這裡改的欄位', { accepting: true }],
     ['名稱空白', { name: '  ' }],
     ['名稱 31 字', { name: '名'.repeat(31) }],
     ['位置 101 字', { location: '位'.repeat(101) }],

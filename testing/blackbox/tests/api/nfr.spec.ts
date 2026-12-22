@@ -32,6 +32,15 @@ test('錯誤回應與系統運作日誌都不含驗證碼、Session 編號與取
   errors.push(['輸錯驗證碼 422', await api.post('/auth/login', { email, code: wrong })])
   errors.push(['60 秒內重寄 429', await api.post('/auth/code', { email })])
   errors.push(['信箱格式錯誤 400', await api.post('/auth/code', { email: 123 })])
+  // 本機部分連續兩點：系統接受這個信箱，但郵件伺服器（Mailpit）拒收，寄信因此失敗
+  const failed = await (await sys.anon()).post('/auth/code', { email: newEmail('mail..fail') })
+  expect(failed.status, `寄信失敗：${failed.text}`).toBe(503)
+  expect(failed.body.code).toBe('EMAIL_SEND_FAILED')
+  expect(failed.text, '寄信失敗的回應不應含任何 6 位數字').not.toMatch(/\d{6}/)
+  errors.push(['寄信失敗 503', failed])
+  const unauth = await (await sys.anon()).get('/orders')
+  expect(unauth.status).toBe(401)
+  errors.push(['未登入 401', unauth])
   const ok = await api.post('/auth/login', { email, code })
   expect(ok.status).toBe(200)
   const sid = sidFrom(ok.setCookie) as string

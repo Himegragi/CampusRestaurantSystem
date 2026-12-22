@@ -6,13 +6,14 @@ import { CASES } from './lib/cases'
 import { BASE_URL, HERE, RESULTS_DIR, ROOT, SLOW } from './lib/env'
 
 // 依 STS §4.1 的通過準則彙整：一個案例對應的每個測試（每個瀏覽器環境各算一個）都通過才算通過，
-// 任一個失敗就失敗。另外標出黑箱無法驗證的條件與被略過的測試。
+// 任一個失敗就失敗；有測試被略過就不算通過，標為「未完整執行」。另外標出黑箱無法驗證的條件。
 
 const PASS = '通過'
 const PARTIAL = '通過（部分條件未驗證）'
 const FAIL = '失敗'
+const SKIPPED = '未完整執行'
 const NOTRUN = '未執行'
-type Verdict = typeof PASS | typeof PARTIAL | typeof FAIL | typeof NOTRUN
+type Verdict = typeof PASS | typeof PARTIAL | typeof FAIL | typeof SKIPPED | typeof NOTRUN
 
 interface TestRow {
   title: string
@@ -122,7 +123,8 @@ export default class BlackboxReporter implements Reporter {
       const skipped = c.tests.filter((t) => t.status === 'skipped' || t.status === 'notRun')
       if (c.tests.some((t) => BAD.has(t.status))) c.status = FAIL
       else if (ran.length === 0) c.status = NOTRUN
-      else if (skipped.length > 0 || c.limits.length > 0) c.status = PARTIAL
+      else if (skipped.length > 0) c.status = SKIPPED
+      else if (c.limits.length > 0) c.status = PARTIAL
       else c.status = PASS
       for (const s of skipped) {
         const why = s.skipReason ?? (s.status === 'notRun' ? '沒有執行' : '略過')
@@ -133,7 +135,7 @@ export default class BlackboxReporter implements Reporter {
 
     const cases = [...byCase.values()]
     const count = (v: Verdict) => cases.filter((c) => c.status === v).length
-    const summary = { [PASS]: count(PASS), [PARTIAL]: count(PARTIAL), [FAIL]: count(FAIL), [NOTRUN]: count(NOTRUN) }
+    const summary = { [PASS]: count(PASS), [PARTIAL]: count(PARTIAL), [FAIL]: count(FAIL), [SKIPPED]: count(SKIPPED), [NOTRUN]: count(NOTRUN) }
     const anyRan = [...this.results.values()].some((r) => r.status !== 'skipped')
     const overall = !anyRan
       ? '無法判定（沒有任何測試執行，請檢查系統是否啟動）'
@@ -141,7 +143,9 @@ export default class BlackboxReporter implements Reporter {
         ? '不通過'
         : summary[NOTRUN] > 0
           ? '未完成（有案例沒有執行）'
-          : '通過'
+          : summary[SKIPPED] > 0
+            ? '未完成（有測試被略過，依 STS §4.1 不算通過）'
+            : '通過'
 
     const finishedAt = new Date()
     const commit = git(['rev-parse', 'HEAD'])
@@ -169,7 +173,7 @@ export default class BlackboxReporter implements Reporter {
     const rel = relative(ROOT, join(dir, 'report.md')).replace(/\\/g, '/')
     console.log('')
     console.log(`黑箱測試結果：${overall}`)
-    console.log(`  ${PASS} ${summary[PASS]}｜${PARTIAL} ${summary[PARTIAL]}｜${FAIL} ${summary[FAIL]}｜${NOTRUN} ${summary[NOTRUN]}（共 ${cases.length} 個案例）`)
+    console.log(`  ${PASS} ${summary[PASS]}｜${PARTIAL} ${summary[PARTIAL]}｜${FAIL} ${summary[FAIL]}｜${SKIPPED} ${summary[SKIPPED]}｜${NOTRUN} ${summary[NOTRUN]}（共 ${cases.length} 個案例）`)
     console.log(`  報告：${rel}`)
   }
 
@@ -194,7 +198,7 @@ export default class BlackboxReporter implements Reporter {
     L.push('| --- | ---: |')
     for (const [k, v] of Object.entries(run.summary)) L.push(`| ${k} | ${v} |`)
     L.push('')
-    L.push('判定方式：案例對應的每個測試在每個執行環境都通過才算通過；任一個失敗就失敗。全部通過但有黑箱無法驗證的條件或被略過的測試，標為「通過（部分條件未驗證）」並在下方列出原因。')
+    L.push('判定方式：案例對應的每個測試在每個執行環境都通過才算通過；任一個失敗就失敗。有測試被略過（例如沒加 -Slow）時標為「未完整執行」，不算通過；全部通過但有黑箱無法驗證的條件，標為「通過（部分條件未驗證）」。原因都列在下方。')
     L.push('')
     L.push('## 各案例')
     L.push('')

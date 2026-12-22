@@ -11,13 +11,15 @@ interface PageOptions {
   as?: Api
   /** 瀏覽器時區（預設 Asia/Taipei） */
   timezoneId?: string
+  /** 桌面分頁的視窗大小（預設 1024x768，NFR-004 的最小寬度） */
+  viewport?: { width: number; height: number }
 }
 
 interface Fixtures {
   sys: Sys
   /** 學生用的手機分頁（引擎與寬度由目前的 project 決定） */
   mobile: (opts?: PageOptions) => Promise<Page>
-  /** 商家與管理端用的桌面 Chromium 分頁，1024x768 */
+  /** 商家與管理端用的桌面 Chromium 分頁，預設 1024x768 */
   desk: (opts?: PageOptions) => Promise<Page>
 }
 
@@ -85,7 +87,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       const ctx = await deskBrowser.newContext({
         baseURL: BASE_URL,
         ignoreHTTPSErrors: true,
-        viewport: { width: 1024, height: 768 },
+        viewport: opts.viewport ?? { width: 1024, height: 768 },
         locale: 'zh-TW',
         timezoneId: opts.timezoneId ?? 'Asia/Taipei',
         storageState: opts.as ? await opts.as.ctx.storageState() : undefined,

@@ -8,6 +8,7 @@ export interface CaseDef extends StsCase {
 }
 
 const LIMITS: Record<string, string[]> = {
+  'TC-001-02': ['已使用的驗證碼再兌換後，錯誤次數與 Session 筆數不變：兩者都不出現在 API 回應；改以沒有新的 Session cookie、原 Session 仍有效判斷'],
   'TC-001-04': ['錯誤次數超過 5 次後是否繼續加計，對外沒有可觀察的差異'],
   'TC-002-01': ['Session 24 小時後到期：黑箱無法快轉伺服器時鐘'],
   'TC-005-02': ['無法指定兩個交易取得鎖的先後順序；改以同時送出後「暫停回應之後的送單全被拒、訂單數與扣減量一致」判斷'],

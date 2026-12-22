@@ -106,6 +106,21 @@ test('加入其他商家的商品前要確認：取消則保留原購物車，�
   await expect(page.getByText(`商家：${B.name}`)).toBeVisible()
 })
 
+test('商家暫停接單時仍可加入購物車：購物車只存在本機，沒有任何寫入請求', tc('TC-011-01'), async ({ mobile, sys }) => {
+  const m = await sys.merchant({ accepting: false, products: [{ name: '排骨飯', unitPrice: 90, available: 10 }] })
+  const page = await mobile({ as: await sys.student() })
+  const writes = record(page, (_u, method) => method !== 'GET')
+  await openMenu(page, m.id, m.name)
+  await expect(page.getByRole('alert').filter({ hasText: '商家目前不接單' })).toBeVisible()
+  await addToCart(page, '排骨飯', 2)
+  await openCart(page)
+  await page.reload()
+  await expect(cartLine(page, '排骨飯')).toBeVisible()
+  await expect(page.getByTestId('cart-total')).toHaveText('NT$ 180')
+  expect(writes.map((w) => `${w.req.method()} ${w.req.url()}`)).toEqual([])
+  expect((await stockOf(m.api))[m.p('排骨飯').id]).toBe(10)
+})
+
 test('購物車：數量 0、21、1.5 與備註 101 字被拒且不改購物車；加入購物車不呼叫伺服器寫入，也不扣可用量', tc('TC-011-02'), async ({ mobile, sys }) => {
   const m = await sys.merchant({ products: [{ name: '鍋貼', unitPrice: 6, available: 100 }] })
   const page = await mobile({ as: await sys.student() })
@@ -313,6 +328,67 @@ test('結果待確認：查不到時保留識別不重送；未滿 10 分鐘可�
   expect(posts[1].req.headers()['idempotency-key']).toBe(posts[0].req.headers()['idempotency-key'])
   expect(posts[1].req.postData()).toBe(posts[0].req.postData())
   expect((await merchantOrders(m.api)).map((o) => o.id)).toEqual([id])
+})
+
+test('結果待確認時重試收到 409 PRICE_CHANGED：保留原識別與內容；放棄後才能以新價格與新識別送出，舊識別不再使用', tc('TC-015-03'), async ({ mobile, sys }) => {
+  const m = await sys.merchant({ products: [{ name: '燴飯', unitPrice: 80, available: 10 }] })
+  const page = await mobile({ as: await sys.student() })
+  await openMenu(page, m.id, m.name)
+  await addToCart(page, '燴飯', 2)
+  await openCart(page)
+  const posts = record(page, isApi('/orders', 'POST'))
+  const keyAt = (i: number) => posts[i].req.headers()['idempotency-key']
+  // 第一次送出沒有到達伺服器，畫面無法知道結果
+  await page.route(
+    ORDERS,
+    (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.fallback()),
+  )
+  await submitButton(page).click()
+  const pending = page.getByRole('region', { name: '結果待確認' })
+  await expect(pending).toBeVisible()
+  await page.unroute(ORDERS)
+
+  await m.api.patch(`/merchant/products/${m.p('燴飯').id}`, { unitPrice: 95 })
+  const retried = page.waitForResponse((r) => new URL(r.url()).pathname === '/orders' && r.request().method() === 'POST')
+  await pending.getByRole('button', { name: '用原內容重試，可能成立訂單' }).click()
+  const r = await retried
+  expect(r.status()).toBe(409)
+  expect(((await r.json()) as { code: string }).code).toBe('PRICE_CHANGED')
+  await expect(page.getByRole('alert').filter({ hasText: '請先放棄這次送單' })).toBeVisible()
+  await expect(pending).toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: '價格已變動' })).toHaveCount(0)
+  await expect(page.getByLabel('燴飯 數量')).toBeDisabled()
+  await expect(page.getByTestId('cart-total'), '購物車維持原價').toHaveText('NT$ 160')
+  expect(posts).toHaveLength(2)
+  expect(keyAt(1), '重試沿用原識別').toBe(keyAt(0))
+  expect(posts[1].req.postData(), '重試沿用原內容').toBe(posts[0].req.postData())
+
+  // 再按送出：只查詢原識別，不產生新的
+  await submitButton(page).click()
+  await expect(page.getByText('目前查不到這筆訂單；原請求可能還在處理，請稍後再查詢。')).toBeVisible()
+  expect(posts).toHaveLength(2)
+  expect(await merchantOrders(m.api)).toEqual([])
+
+  await pending.getByRole('button', { name: '放棄這次送單' }).click()
+  await expect(pending).toHaveCount(0)
+  await expect(page.getByLabel('燴飯 數量')).toBeEnabled()
+  await page.getByLabel('燴飯 數量').fill('3')
+  const oldKey = keyAt(0)
+  const afterGiveUp = record(page, (u) => u.pathname.startsWith('/orders'))
+  await submitButton(page).click()
+  const dialog = page.getByRole('alertdialog', { name: '價格已變動' })
+  await expect(dialog.getByText('燴飯：NT$ 95')).toBeVisible()
+  await dialog.getByRole('button', { name: '接受新價格並送出' }).click()
+  const id = await waitOrderPage(page)
+  expect(posts).toHaveLength(4)
+  expect(new Set([oldKey, keyAt(2), keyAt(3)]).size, '放棄後每次送出都用新識別').toBe(3)
+  expect(
+    afterGiveUp.filter((x) => x.req.url().includes(oldKey) || x.req.headers()['idempotency-key'] === oldKey),
+    '放棄後舊識別不再重送或查詢',
+  ).toEqual([])
+  const orders = await merchantOrders(m.api)
+  expect(orders.map((o) => [o.id, o.total])).toEqual([[id, 285]])
+  expect((await stockOf(m.api))[m.p('燴飯').id]).toBe(7)
 })
 
 test('結果待確認且首次送出滿 10 分鐘：只能查詢，不能重送', tc('TC-015-03'), async ({ mobile, sys }) => {

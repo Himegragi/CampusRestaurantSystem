@@ -11,7 +11,7 @@
 | `docker compose logs app`：系統運作日誌是系統的輸出 | `FixedClock` 等測試替身（伺服器時鐘無法快轉） |
 | `docker compose exec app node dist/identity/seed-admin.js`：部署時建立第一位管理員的步驟 | |
 
-因此有些條件原理上無法黑箱驗證，例如 Session 24 小時到期、資料庫 CHECK、`cancelled_by`。這些條件寫在 [lib/cases.ts](lib/cases.ts)，報告會列出來，該案例標為「通過（部分條件未驗證）」，不會當成通過。
+因此有些條件原理上無法黑箱驗證，例如 Session 24 小時到期、資料庫 CHECK、`cancelled_by`。這些條件寫在 [lib/cases.ts](lib/cases.ts)，報告會列出來，該案例標為「通過（部分條件未驗證）」，不會標成「通過」。
 
 ## 執行
 
@@ -20,7 +20,7 @@
 ```powershell
 cd testing/blackbox
 .\run.ps1                 # 從乾淨狀態重建系統 → 全部測試 → 關閉系統（約 5 分鐘）
-.\run.ps1 -Slow           # 另外執行要等 10 分鐘的測試（驗證碼逾期）
+.\run.ps1 -Slow           # 另外執行要等 10 分鐘的測試（驗證碼逾期）；正式結果要用這個
 .\run.ps1 -Keep           # 測完保留系統，方便查看
 .\run.ps1 -NoRebuild      # 不重建，直接測目前執行中的系統
 .\run.ps1 -NoRebuild -- --project=api        # 只跑 API 測試
@@ -47,23 +47,24 @@ cd testing/blackbox
 - `report.md`：整體結果、56 個案例的結果、失敗原因、未驗證的條件、每個測試的耗時。
 - `results.json`：同樣的內容，含受測 commit、`server/`、`web/` 等是否有未提交的修改、執行參數。
 
-判定方式依 STS §4.1：案例對應的每個測試在每個執行環境都通過才算通過，任一個失敗就失敗。
+判定方式依 STS §4.1：案例對應的每個測試在每個執行環境都通過才算通過，任一個失敗就失敗，有測試被略過就不算通過。
 
 | 結果 | 意思 |
 | --- | --- |
 | 通過 | 所有對應測試都通過，沒有無法驗證的條件 |
-| 通過（部分條件未驗證） | 執行的測試都通過，但有黑箱無法驗證的條件，或有測試被略過（例如沒加 `-Slow`） |
+| 通過（部分條件未驗證） | 所有對應測試都通過，但有黑箱無法驗證的條件 |
 | 失敗 | 至少一個對應測試失敗 |
+| 未完整執行 | 執行的測試都通過，但有測試被略過（例如沒加 `-Slow` 的 TC-001-02） |
 | 未執行 | 這次沒有選到對應的測試（只跑部分測試時），或系統沒有啟動 |
 
-只跑部分測試時，沒選到的案例會是「未執行」，整體結果不會是「通過」。
+有案例是「未執行」或「未完整執行」時，整體結果不會是「通過」。
 
 ## 執行環境
 
 | project | 內容 |
 | --- | --- |
 | `api` | 只打 HTTP API，不開瀏覽器 |
-| `desktop-chromium` | 商家與管理端畫面，1024×768（NFR-004 的最小寬度；Chrome 與 Edge 同為 Chromium） |
+| `desktop-chromium` | 商家與管理端畫面，1024×768（NFR-004 的最小寬度；Chrome 與 Edge 同為 Chromium）；驗收展示 1 另以 1280×800 執行 |
 | `mobile-chromium` | 學生端畫面，Pixel 5 設定檔、寬 360 |
 | `mobile-webkit` | 學生端畫面，iPhone 12 設定檔、寬 360（Safari 引擎的模擬，不是實機） |
 

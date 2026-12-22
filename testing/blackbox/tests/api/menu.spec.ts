@@ -256,10 +256,11 @@ test('相反明細順序 (A,B) 與 (B,A) 同時送單不會死結，總量一致
   const [a, b] = [m.p('A'), m.p('B')]
   const students = await Promise.all([0, 1, 2, 3].map(() => sys.student('deadlock')))
   const rs = await Promise.all(
-    students.flatMap((s, i) => [0, 1, 2, 3, 4].map((j) => submit(s, m.id, (i + j) % 2 === 0 ? [line(a), line(b)] : [line(b), line(a)]))),
+    students.flatMap((s, i) => Array.from({ length: 10 }, (_, j) => submit(s, m.id, (i + j) % 2 === 0 ? [line(a), line(b)] : [line(b), line(a)]))),
   )
-  expect(rs.map((r) => r.status)).toEqual(Array(20).fill(201))
-  expect(await stockOf(m.api)).toEqual({ [a.id]: 80, [b.id]: 80 })
+  // (A,B) 與 (B,A) 各 20 筆，全部成立
+  expect(rs.map((r) => r.status)).toEqual(Array(40).fill(201))
+  expect(await stockOf(m.api)).toEqual({ [a.id]: 60, [b.id]: 60 })
 })
 
 test('可用量 0 的商品維持上架；送單扣到 0 之後仍上架且仍在學生菜單', tc('TC-009-04'), async ({ sys }) => {

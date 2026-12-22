@@ -13,7 +13,7 @@ import {
   studentOrder,
 } from '../../lib/orders'
 import { ITEM_KEYS, MERCHANT_ACTIONS, MERCHANT_VIEW_KEYS, STATUSES, TERMINAL, TIME_FIELDS, TIME_OF, TRANSITIONS } from '../../lib/model'
-import type { MerchantOrder, Status, StudentOrder } from '../../lib/model'
+import type { MerchantOrder, Status, StudentOrder, TimeField } from '../../lib/model'
 import type { MerchantFx, Sys } from '../../lib/sys'
 
 function expectStateChanged(r: Res, current: Status, label = ''): void {
@@ -67,6 +67,34 @@ test('待商家確認 → 製作中 → 可取餐 → 已完成：每一步都�
   expect(prev.status).toBe('COMPLETED')
   const view = await studentOrder(stu, o.id)
   for (const f of TIME_FIELDS) expect(view[f], f).toBe(prev[f])
+})
+
+test('學生取消、拒單、商家取消寫入取消時間，標記未取寫入未取時間；其他時間欄位不變', tc('TC-016-01'), async ({ sys }) => {
+  const { m, stu } = await setup(sys)
+  const cases: Array<['STUDENT' | 'MERCHANT', string, Status, TimeField]> = [
+    ['STUDENT', 'cancel', 'PENDING_ACCEPTANCE', 'cancelledAt'],
+    ['MERCHANT', 'reject', 'PENDING_ACCEPTANCE', 'cancelledAt'],
+    ['MERCHANT', 'cancel', 'PREPARING', 'cancelledAt'],
+    ['MERCHANT', 'cancel', 'READY_FOR_PICKUP', 'cancelledAt'],
+    ['MERCHANT', 'uncollected', 'READY_FOR_PICKUP', 'uncollectedAt'],
+  ]
+  for (const [role, action, from, field] of cases) {
+    const label = `${role} 在 ${from} 做 ${action}`
+    const o = await order(stu, m.id, [line(m.p('便當'))])
+    await driveTo(from, o, stu, m.api)
+    const before = await studentOrder(stu, o.id)
+    expect(before[field], label).toBeNull()
+    const r = await call(role, action, o, from, stu, m.api)
+    expect(r.status, `${label}：${r.text}`).toBe(200)
+    const after = await studentOrder(stu, o.id)
+    expect(after[field], `${label}：${field}`).not.toBeNull()
+    expect(r.body[field], label).toBe(after[field])
+    // 不早於上一次轉換，且是伺服器現在的時間（同一台機器上的容器，留 1 分鐘誤差）
+    const at = Date.parse(after[field] as string)
+    expect(at, label).toBeGreaterThanOrEqual(Date.parse(before[TIME_OF[from]] as string))
+    expect(Math.abs(at - Date.now()), label).toBeLessThan(60_000)
+    for (const f of TIME_FIELDS.filter((x) => x !== field)) expect(after[f], `${label}：${f} 不變`).toBe(before[f])
+  }
 })
 
 test('列舉「狀態 × 動作 × 角色」：狀態表以外的組合全部 409 且狀態不變；表上的轉換都成功；管理員一律 403', tc('TC-016-02', 'TC-017-01', 'TC-020-01'), async ({ sys }) => {

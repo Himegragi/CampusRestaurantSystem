@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test'
 import { newEmail, uniq } from '../../lib/env'
 import { expect, tc, test } from '../../lib/fixtures'
+import type { Product } from '../../lib/model'
+import { line, order } from '../../lib/orders'
 import { expectNoHorizontalOverflow, hold, isApi, record, uiLogin } from '../../lib/ui'
 
 const LOADING = '處理中…'
@@ -98,6 +100,63 @@ test('管理員以畫面建立商家帳號；同一商家第二個帳號顯示�
   await uiLogin(merchantPage, email)
   await expect(merchantPage).toHaveURL(/#\/merchant/)
   await expect(merchantPage.getByRole('heading', { name: '訂單', exact: true })).toBeVisible()
+})
+
+test('驗收展示 1（1280×800）：管理員登入後建立商家與帳號，商家登入後新增商品並開啟接單，學生可以送單', tc('TC-N04-01', 'TC-001-01', 'TC-N06-01'), async ({ desk, sys }) => {
+  const viewport = { width: 1280, height: 800 }
+  const adminEmail = newEmail('uiadmin')
+  expect((await (await sys.admin()).post('/admin/accounts', { email: adminEmail, role: 'ADMIN' })).status).toBe(201)
+  const page = await desk({ viewport })
+  await uiLogin(page, adminEmail)
+  await expect(page, '管理員登入後進入管理端').toHaveURL(/#\/admin/)
+  await expect(page.getByRole('heading', { name: '商家', exact: true })).toBeVisible()
+
+  const name = `展示一${uniq()}`
+  const form = createForm(page)
+  await form.getByLabel('名稱').fill(name)
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === '/admin/merchants' && r.request().method() === 'POST')
+  await form.getByRole('button', { name: '新增商家' }).click()
+  const merchantId = ((await (await created).json()) as { merchantId: number }).merchantId
+  await expect(page.getByRole('row').filter({ hasText: name })).toContainText('暫停接單')
+  await expectNoHorizontalOverflow(page, '管理端商家頁')
+
+  await page.goto('/#/admin/accounts')
+  const email = newEmail('uishop')
+  await page.getByLabel('電子郵件', { exact: true }).fill(email)
+  await page.getByLabel('角色').selectOption('MERCHANT')
+  await page.getByLabel('所屬商家').selectOption(String(merchantId))
+  const h = await hold(page, isApi('/admin/accounts', 'POST'))
+  await page.getByRole('button', { name: '新增帳號' }).click()
+  await h.first
+  await expect(page.getByText(LOADING)).toBeVisible()
+  await expect(page.getByText('已新增帳號'), '伺服器回應前不應顯示成功').toHaveCount(0)
+  h.release()
+  await expect(page.getByText('已新增帳號')).toBeVisible()
+  await h.dispose()
+  await expect(page.getByRole('row').filter({ hasText: email })).toContainText(name)
+  await expectNoHorizontalOverflow(page, '管理端帳號頁')
+
+  const shop = await desk({ viewport })
+  await uiLogin(shop, email)
+  await expect(shop, '商家登入後進入商家端').toHaveURL(/#\/merchant/)
+  await expectNoHorizontalOverflow(shop, '商家訂單頁')
+  await shop.goto('/#/merchant/products')
+  const product = shop.locator('form').filter({ has: shop.getByRole('heading', { name: '新增商品' }) })
+  await product.getByLabel('名稱', { exact: true }).fill('展示便當')
+  await product.getByLabel('單價').fill('85')
+  await product.getByLabel('可用量').fill('5')
+  await product.getByRole('button', { name: '新增' }).click()
+  await expect(product.getByText('已新增商品')).toBeVisible()
+  await expectNoHorizontalOverflow(shop, '商品頁')
+  await shop.goto('/#/merchant/settings')
+  await shop.getByRole('switch', { name: '接單開關' }).click()
+  await expect(shop.getByText('已開始接單')).toBeVisible()
+  await expectNoHorizontalOverflow(shop, '商家設定頁')
+
+  const menu = (await (await sys.anon()).get(`/merchants/${merchantId}/menu`)).body as { accepting: boolean; products: Product[] }
+  expect(menu.accepting).toBe(true)
+  expect(menu.products.map((p) => [p.name, p.unitPrice, p.available])).toEqual([['展示便當', 85, 5]])
+  await order(await sys.student(), merchantId, [line(menu.products[0])])
 })
 
 test('管理端在 1024 px 寬度：商家與帳號頁都沒有橫向捲動', tc('TC-N04-01'), async ({ desk, sys }) => {
