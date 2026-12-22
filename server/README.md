@@ -70,3 +70,31 @@ npm ci
 ## MenuForOrders（階段 3，僅內部使用）
 
 `MenuForOrders`（注入 token `MENU_FOR_ORDERS`，實作為 `StockReservation`）是 Orders 在送單交易內呼叫的「檢查並保留」介面，不對外提供 HTTP。`reserveForOrder(tx, request)` 依序鎖商家（共享鎖）與商品（依編號排序），成功時扣減可用量並回傳商家名稱與商品快照；業務拒絕（`MERCHANT_NOT_ACCEPTING`、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK`）以回傳值表示，由呼叫端決定提交或回滾。`releaseForOrder(tx, lines)` 把數量加回（含下架商品，不受 9999 上限限制）。
+
+## 訂單 API（階段 4a：送單與學生查詢）
+
+學生端點（`@Roles('STUDENT')`）；商家與管理員回 403。時間欄位為 ISO 字串或 `null`。
+
+| 端點 | 回應 |
+| --- | --- |
+| `POST /orders`，標頭 `Idempotency-Key`（UUID），主體 `{ merchantId, lines: [{ productId, quantity, note?, expectedName, expectedUnitPrice }] }` | 201 新訂單、200 同識別的原訂單（皆為 `OrderView`，含 `pickupCode`）；400；409 `MERCHANT_NOT_ACCEPTING`、`PRODUCT_UNAVAILABLE`、`PRICE_CHANGED`、`INSUFFICIENT_STOCK`（後三者 `details` 見 SDS 3.3.3） |
+| `GET /orders/by-submission/:key` | 200 `OrderView`；400（非 UUID）；404（尚未查到）。所有回應（含 401/403）都帶 `Cache-Control: no-store` |
+| `GET /orders?page=` | 自己的訂單，新到舊，每頁 20 筆；`page` 預設 1，不合法回 400 |
+| `GET /orders/:id` | 200 `OrderView`；他人或不存在的編號回 404 |
+
+金額一律由伺服器依商品快照計算，前端送來的金額欄位會被忽略。同一學生同一識別最多一張訂單（唯一限制 `orders_student_submission_key`）。
+
+送單日誌：`StudentOrderController.submit` 在 `finally` 寫一行 JSON（Nest `Logger`，context `OrderSubmission`）：`time`、`studentId`、`merchantId`、`submissionKey`、`status`、`orderId`（201/200）或 `code`（400/409；5xx 為 `INTERNAL_ERROR`），缺少的欄位為 `null`。不含取餐碼與電子郵件。守衛擋下的 401/403 不會進入處理函式，不記錄。
+
+## 訂單 API（階段 4b：狀態操作與商家端點）
+
+狀態操作一律帶 `expectedStatus`（畫面上的狀態）；`OrderService.applyCommand` 在交易內 `lockOwned` 鎖列，再由純函式 `order-state-machine.ts`（`next`、`releasesStock`）判斷。
+
+| 端點 | 回應 |
+| --- | --- |
+| `POST /orders/:id/cancel`（學生），`{ expectedStatus }` | 200 `OrderView`；400；404（他人或不存在）；409 `ORDER_STATE_CHANGED`（`message`「訂單狀態已改變」，`details: { status }`） |
+| `GET /merchant/orders?status=`（商家） | 所屬商家的 `MerchantOrderView[]`，新到舊。`status` 可重複或以逗號分隔；預設 `PENDING_ACCEPTANCE`、`PREPARING`、`READY_FOR_PICKUP`；不認得的狀態回 400 |
+| `POST /merchant/orders/:id/:action`（商家），`action` 為 `accept`、`reject`、`cancel`、`ready`、`complete`、`uncollected` | 200 `MerchantOrderView`；主體 `{ expectedStatus }`，`reject` 與 `cancel` 另需 `reason`（1～100 字，去頭尾空白），`complete` 另需 `pickupCode`；400；404（含未知 action、壞編號、他人訂單）；409 `ORDER_STATE_CHANGED`；422 `PICKUP_CODE_MISMATCH`（訊息不含取餐碼，狀態不變） |
+
+只有待商家確認的訂單被取消或拒單時才加回可用量（`releaseForOrder`）。`cancelled_by` 由角色決定。商家回應不含 `pickupCode`、學生編號與電子郵件；管理員呼叫上述端點回 403。
+
