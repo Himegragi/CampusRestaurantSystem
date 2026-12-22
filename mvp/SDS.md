@@ -1,12 +1,12 @@
 # 校園點餐系統 軟體設計規格書（SDS）
 
-> SDS 定版｜MVP 版 v1.3｜2026-12-06｜需求依據：[MVP 需求](./需求.md)
+> SDS 定版｜MVP 版 v1.4｜2026-12-22｜需求依據：[MVP 需求](./需求.md)
 
 | 項目 | 內容 |
 | --- | --- |
 | 文件名稱 | 校園點餐系統 軟體設計規格書（Software Design Specification）MVP 版 |
-| 版本 | v1.3 (定版) |
-| 日期 | 2026-12-06 |
+| 版本 | v1.4 (定版) |
+| 日期 | 2026-12-22 |
 | 團隊 | Sam 汪不小心腳踏兩條船 |
 | 作者 | Himegragi、gavin101213、effwe |
 | Git repo | https://github.com/Himegragi/CampusRestaurantSystem |
@@ -83,10 +83,11 @@ flowchart LR
 | 名稱 | 作用 | 使用者 |
 | --- | --- | --- |
 | `Db` | PostgreSQL 連線池。`transaction(fn)` 在同一條連線上執行：`fn` 回傳 `{ commit: true, value }` 就提交，`{ commit: false, value }` 就回滾，兩者都回傳 `value`；拋出例外（連線或 SQL 錯誤）就回滾並往外拋。業務失敗用回傳值表示，交易結束後才轉成 HTTP 回應。交易物件 `Tx` 只在 `fn` 內有效，其他元件的交易內方法只能用它執行 SQL，不能提交、回滾或保存 | 全部 |
-| `Clock` | `now()` 取得伺服器時間（`Asia/Taipei`，DR-002）；測試時換成固定時間。SQL 不直接用 `now()`，時間一律由 `Clock` 傳入 | Identity、Orders |
+| `Clock` | `now()` 取得伺服器時間（`Asia/Taipei`，DR-002）；測試時換成固定時間。業務資料的時間一律由 `Clock` 傳入，SQL 不直接用 `now()` | Identity、Orders |
 | `EmailSender` | `send(to, subject, text)`；模擬交付時寄到 Mailpit | Identity |
 | Repository 慣例 | 需要鎖列，或必須和其他寫入一起成敗的方法，第一個參數是 `Tx`；其他方法直接使用連線池 | 全部 |
 | 錯誤格式 | 回應 `{ code, message, details? }`，前端直接顯示 `message`；`message`、`details` 不回顯驗證碼與取餐碼。HTTP 狀態與錯誤碼見各元件的 3.x.3 | 全部 |
+| `JsonOnlyMiddleware` | 寫入請求（POST、PATCH）的 `Content-Type` 不是 `application/json` 就回傳 415 `UNSUPPORTED_MEDIA_TYPE`（3.1.5） | 全部 |
 | 前端畫面狀態 | 每個操作都顯示載入中、成功或失敗；伺服器回應前不顯示成功；斷線時顯示「連線中斷，結果未確認」（NFR-006）。商品名稱、備註與原因以純文字顯示，不使用 `dangerouslySetInnerHTML`（NFR-001） | 前端 |
 
 ### 2.3 執行環境
@@ -183,6 +184,7 @@ flowchart LR
 | `LoginService` | `requestCode(email)` 寄碼並回傳 `RequestCodeResult`；`login(email, code)` 驗證、建立 Session，回傳 `LoginResult`（Session 與角色）；`logout(sessionId)` |
 | `LoginCodeRepository` | `lockForIssue` 序列化同信箱的寄碼，`lockByEmail` 鎖住驗證碼列（`OptionalLoginCode` 為列或 `null`）；`issue` 覆寫並回傳 `sent_at`，`findSentAt` 讀取已提交的 `sent_at`；`recordFailure`、`markUsed` 更新兌換結果 |
 | `LoginCodeCheck` | 可獨立測試的純函式 `checkCode`，回傳 `CodeCheckResult`（`INVALID`、`MISMATCH`、`MATCH`） |
+| `CodeHasher` | `generate()` 以 `crypto.randomInt` 產生 6 位數字；`hash(code)` 以伺服器密鑰算出 HMAC-SHA256 |
 | `AccountService` | `listAccounts()`、`createAccount(input)`、`getProfile(accountId)`；`findOrCreateStudent(tx, email)` |
 | `SessionStore` | `create(tx, accountId, now)`、`resolve(sessionId, now)`、`revoke(sessionId)` |
 | `AuthGuard` | 從 cookie 取得 Session，產生 `Actor`；搭配 `@Roles(...)` 指定允許的角色 |
@@ -206,13 +208,13 @@ classDiagram
     direction LR
     class AuthController {
         +requestCode(body) HttpResponse
-        +login(body) HttpResponse
+        +loginWithCode(body) HttpResponse
         +logout(sid) void
         +me(actor) AccountView
     }
     class AccountAdminController {
-        +listAccounts(actor) AccountView[]
-        +createAccount(actor, body) AccountId
+        +list() AccountView[]
+        +create(body) AccountId
     }
     class LoginService {
         +requestCode(email) RequestCodeResult
@@ -228,6 +230,10 @@ classDiagram
         INVALID
         MISMATCH
         MATCH
+    }
+    class CodeHasher {
+        +generate() string
+        +hash(code) Bytes
     }
     class LoginCodeRepository {
         +lockForIssue(tx, email) OptionalLoginCode
@@ -277,6 +283,7 @@ classDiagram
     LoginService ..> LoginCodeCheck
     LoginCodeCheck ..> CodeCheckResult
     LoginService --> LoginCodeRepository
+    LoginService --> CodeHasher
     LoginService --> Db
     LoginService --> AccountService
     LoginService --> SessionStore
@@ -294,7 +301,7 @@ classDiagram
 
 1. `requestCode`：正規化信箱，以 `crypto.randomInt` 產生 6 位數字，並算出 HMAC-SHA256（伺服器密鑰）。在 `Db.transaction` 內呼叫 `lockForIssue`，先以正規化信箱的固定雜湊取得 `pg_advisory_xact_lock`（含缺列），再以另一句 `SELECT … FOR UPDATE` 讀取並鎖住既有列。取得鎖後才取 `now = Clock.now()`。
    - 有列且 `now < sent_at + 60 秒`：以 `commit: false` 結束，回傳 429，保留舊碼且不寄信。
-   - 缺列或已滿 60 秒：`issue` 以 UPSERT 設 `sent_at = now`、`expires_at = now + 10 分鐘`、`failed_attempts = 0`、`used_at = NULL`，覆寫雜湊並回傳寫入的 `sent_at`；新碼與舊碼相同就重新產生。提交後才寄信，成功回傳 202。寄信失敗回傳 503，寫入與冷卻仍生效。
+   - 缺列或已滿 60 秒：`issue` 以 UPSERT 設 `sent_at = now`、`expires_at = now + 10 分鐘`、`failed_attempts = 0`、`used_at = NULL`，覆寫雜湊並回傳寫入的 `sent_at`；新碼與舊碼相同就重新產生，最多 10 次，仍相同就不寫入並回傳 503（機率可忽略）。提交後才寄信，成功回傳 202。寄信失敗回傳 503，寫入與冷卻仍生效。
    - 回傳 429 或 503 前，以新的讀取查詢 `findSentAt` 取得該信箱最新已提交的 `sent_at`，再取一次 `Clock.now()`。`RequestCodeResult` 帶寄碼結果（`CODE_SENT`／`RESEND_TOO_SOON`／`EMAIL_SEND_FAILED`），後兩種附 `retryAfterSeconds`，由 `AuthController` 設定 `Retry-After`（3.1.3）。並行重寄若已提交新版，就以新版的時間計算。
 2. `login`：在同一交易內，`lockByEmail` 以 `SELECT … FOR UPDATE` 取得驗證碼列或 `null`。鎖列後取 `now = Clock.now()`，用 `checkCode(row, codeHash, now)` 判斷：
    - `INVALID`：缺列、已使用、`now >= expires_at` 或已錯 5 次。不寫入，`commit: false` 後回傳 422 `CODE_INVALID`。
@@ -305,7 +312,7 @@ classDiagram
 
 **信箱正規化**：`normalizeEmail` 去除前後空白並轉成小寫。寄碼、登入、建立帳號與 `seed:admin` 都先經過它，`accounts.email` 與 `login_codes.email` 只存正規化後的值。
 
-**受保護請求**（FR-002）：`AuthGuard` 讀取 cookie `sid`，查詢尚未到期的 Session 與對應帳號。找不到就回傳 401；角色不在 `@Roles` 的允許清單中就回傳 403；通過後把 `Actor` 交給 controller。資料歸屬由各元件把 `Actor` 的 `accountId`、`merchantId` 加進查詢條件來檢查（3.2.4、3.3.4）。前端在登入期間收到任何 401，就清除登入狀態、導向登入頁並提示重新登入；購物車與待確認的送單保留。
+**受保護請求**（FR-002）：`AuthGuard` 讀取 cookie `sid`，查詢尚未到期的 Session 與對應帳號。找不到就回傳 401；角色不在 `@Roles` 的允許清單中就回傳 403；通過後把 `Actor` 交給 controller。資料歸屬由各元件把 `Actor` 的 `accountId`、`merchantId` 加進查詢條件來檢查（3.2.4、3.3.4）。前端在登入期間收到任何 401，就清除登入狀態、導向登入頁並提示重新登入；購物車保留，待確認的送單依 3.3.2 保留或清除。
 
 **建立帳號**（FR-002）：管理員送出 `{ email, role, merchantId? }`，`role` 只能是 `MERCHANT` 或 `ADMIN`；`MERCHANT` 必須帶 `merchantId`，`ADMIN` 不能帶，否則回傳 400。資料庫的唯一限制會擋住重複的信箱（`EMAIL_TAKEN`），以及同一商家的第二個帳號（`MERCHANT_HAS_ACCOUNT`）；`merchantId` 不存在時外鍵限制失敗，回傳 404。學生帳號只能在登入時自動建立。管理員用 `GET /admin/accounts` 查看已建立的商家與管理員帳號。第一位管理員在部署時用 `npm run seed:admin` 建立，信箱取自環境變數 `FIRST_ADMIN_EMAIL`。
 
@@ -314,8 +321,8 @@ classDiagram
 | 介面 | 呼叫者 | 輸入 | 輸出 | 錯誤 |
 | --- | --- | --- | --- | --- |
 | `POST /auth/code` | 任何人 | `{ email }` | 202 | 400 `VALIDATION_ERROR`；429 `RESEND_TOO_SOON` 與 503 `EMAIL_SEND_FAILED` 均帶 `Retry-After` |
-| `POST /auth/login` | 任何人 | `{ email, code }` | 200 `{ role }`，並設定 cookie；Session 編號只放在 cookie，不放進主體 | 422 `CODE_INVALID` |
-| `POST /auth/logout` | 已登入者 | — | 204 | — |
+| `POST /auth/login` | 任何人 | `{ email, code }` | 200 `{ role }`，並設定 cookie；Session 編號只放在 cookie，不放進主體 | 400 `VALIDATION_ERROR`（信箱或驗證碼格式不正確）；422 `CODE_INVALID` |
+| `POST /auth/logout` | 已登入者 | — | 204 | 401 `UNAUTHENTICATED` |
 | `GET /auth/me` | 已登入者 | — | `{ accountId, email, role, merchantId }` | 401 `UNAUTHENTICATED` |
 | `GET /admin/accounts` | 管理員 | — | 商家與管理員帳號 `[{ accountId, email, role, merchantId }]`，不含學生 | — |
 | `POST /admin/accounts` | 管理員 | `{ email, role, merchantId? }` | 201 `{ accountId }` | 400、404（商家不存在）、409 `EMAIL_TAKEN`、`MERCHANT_HAS_ACCOUNT` |
@@ -366,7 +373,7 @@ classDiagram
 | `PublicMenuController` | `GET /merchants`、`GET /merchants/:id/menu`（不需登入） |
 | `MenuService` | 以上操作的業務規則與欄位驗證 |
 | `MenuForOrders`（介面） | `reserveForOrder(tx, request)`、`releaseForOrder(tx, lines)`；只給 Orders 使用。`ReserveResult` 是 `ReserveOk` 或 `ReserveRejected`，以 `ok` 區分 |
-| `StockReservation` | 實作 `MenuForOrders`：鎖住商品、檢查、扣減與加回 |
+| `StockReservation` | 實作 `MenuForOrders`：鎖住商品、檢查、扣減與加回；`mergeLines` 是同檔匯出的純函式，依 `productId` 加總並排序，可獨立測試 |
 | `MerchantRepository`、`ProductRepository` | 執行 SQL，`decreaseAvailable`、`increaseAvailable` 各依商品 `id` 更新一列 |
 
 | 資料表 | 欄位 |
@@ -418,8 +425,8 @@ classDiagram
         +releaseForOrder(tx, lines) void
     }
     class StockReservation {
-        -mergeLines(lines) Line[]
-        -check(merchant, products, lines) Failure
+        +mergeLines(lines) Line[]
+        -check(request, merged, locked) Failure
     }
     class ReserveOk {
         <<value>>
@@ -439,6 +446,7 @@ classDiagram
         +lockShared(tx, id) Merchant
         +insert(input) MerchantId
         +update(id, patch) Merchant
+        +setAccepting(id, accepting) Merchant
     }
     class ProductRepository {
         +listByMerchant(merchantId, listedOnly) Product[]
@@ -544,12 +552,14 @@ classDiagram
 | `SubmitOrderResult` | `kind` 為 `CREATED` 或 `EXISTING` 時附 `order: OrderView`，`REJECTED` 時附業務失敗原因 |
 | `OrderStateMachine` | 純函式（圖中的 `OptionalOrderStatus` 表示 `OrderStatus` 或 `null`）：`next(status, expectedStatus, action, role)` 回傳新狀態或 `null`；`releasesStock(from, to)` |
 | `PickupCodeGenerator` | 產生 4 位數字的取餐碼 |
+| `SubmissionLog` | `record(entry)` 把一次送單寫成一行 JSON 日誌（3.3.2） |
+| `NoStoreMiddleware` | 查證端點在守衛之前加上 `Cache-Control: no-store`（3.3.4） |
 | `OrderRepository` | 執行 SQL；讀取訂單的方法都連同明細回傳（`OptionalOrder` 為訂單或 `null`）。`listForMerchant` 不選取 `pickup_code` 與 `student_id` |
 
 | 資料表 | 欄位 |
 | --- | --- |
 | `orders` | `id`（訂單編號）、`student_id`、`merchant_id`、`merchant_name`（快照）、`submission_key`、`status`、`total`、`pickup_code`、`cancel_reason`、`cancelled_by`（`STUDENT`／`MERCHANT`）、`created_at`、`accepted_at`、`ready_at`、`completed_at`、`cancelled_at`、`uncollected_at`；唯一限制 `(student_id, submission_key)` |
-| `order_items` | `order_id`、`product_id`、`product_name`、`unit_price`、`quantity`、`subtotal`、`note` |
+| `order_items` | `order_id`、`line_no`（原始明細順序，與 `order_id` 組成主鍵）、`product_id`、`product_name`、`unit_price`、`quantity`、`subtotal`、`note` |
 
 `OrderStateMachine` 的轉換表（FR-016～020）：
 
@@ -606,6 +616,9 @@ classDiagram
     class PickupCodeGenerator {
         +generate() string
     }
+    class SubmissionLog {
+        +record(entry) void
+    }
     class OrderRepository {
         +findByKey(studentId, key) OptionalOrder
         +listForStudent(studentId, page) Order[]
@@ -640,6 +653,7 @@ classDiagram
 
     StudentOrderController --> OrderService
     StudentOrderController ..> SubmitOrderResult
+    StudentOrderController --> SubmissionLog
     MerchantOrderController --> OrderService
     OrderService ..> SubmitOrderResult
     OrderService --> OrderStateMachine
@@ -747,7 +761,7 @@ sequenceDiagram
 - 第一次送出前產生 UUID，連同送出的內容與首次送出時間保存，再發 POST；送出期間按鈕停用，購物車不能修改。
 - 逾時、斷線或 5xx 時保留識別，標記「結果待確認」。重新整理、重新登入或恢復連線時，只用 `GET /orders/by-submission/:key` 查詢，不自動重送。`getBySubmission` 以學生 `accountId` 和原識別呼叫 `findByKey`；404 代表目前查不到，保留識別。
 - 學生確認「用原內容重試，可能成立訂單」後，首次送出未滿 10 分鐘才用原識別與內容重送；滿 10 分鐘起只能查詢。學生也可以放棄這次送單：清除識別，購物車恢復可修改，並提示到「我的訂單」確認原單是否成立。
-- 送單或查詢收到 201、200 時，清除識別並清空購物車。收到 400、409 時，如果從未結果不明，就清除識別、保留購物車供修正，再送時產生新識別；如果之前結果不明，原請求可能還在處理，保留識別繼續查詢。
+- 送單或查詢收到 201、200 時，清除識別並清空購物車。送出收到 400、409 等 4xx 時，如果從未結果不明，就清除識別、保留購物車供修正，再送時產生新識別；如果之前結果不明，原請求可能還在處理，保留識別繼續查詢。
 - 從未結果不明時收到 `PRICE_CHANGED`，顯示 `details` 中的最新名稱與單價；學生確認後，以最新值改寫購物車中該商品各筆的 `expectedName`、`expectedUnitPrice`，再以新識別送出（FR-013）。之前結果不明時，依上一點保留原識別與內容繼續查詢；學生要改用新價格，須先放棄這次送單。
 
 **送單日誌**：每次送單結束時寫一行日誌，成功與失敗都記：時間、`student_id`、`merchantId`、`submission_key`、HTTP 狀態碼，以及訂單編號（201、200）或錯誤碼（400、409；5xx 記 `INTERNAL_ERROR`），請求缺少的欄位留空。日誌由 `StudentOrderController` 在回應前寫入，例外也會寫。學生反映「按了送出卻沒有訂單」時，依帳號與時間就能查出每次送單的結果。日誌不記取餐碼與電子郵件（NFR-001）。
@@ -770,10 +784,10 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | `POST /orders` | 學生 | 標頭 `Idempotency-Key`（UUID）；`{ merchantId, lines: [{ productId, quantity, note, expectedName, expectedUnitPrice }] }` | 201 新訂單或 200 原訂單，主體均為 `OrderView` | 400；409 `MERCHANT_NOT_ACCEPTING`（`message` 為「商家目前不接單」）、`PRODUCT_UNAVAILABLE`（`details` 為 `[{ productId }]`）、`PRICE_CHANGED`（`[{ productId, name, unitPrice }]`）、`INSUFFICIENT_STOCK`（`[{ productId, available }]`） |
 | `GET /orders/by-submission/:key` | 學生 | `key` 為原送單識別（UUID） | 200 `OrderView`；`Cache-Control: no-store`（含錯誤回應） | 400、404 尚未查到 |
-| `GET /orders`、`GET /orders/:id` | 學生 | `page` | 訂單、明細與取餐碼 | 404 |
+| `GET /orders`、`GET /orders/:id` | 學生 | `page` | 訂單、明細與取餐碼 | 400（`page` 不是正整數）、404 |
 | `POST /orders/:id/cancel` | 學生 | `{ expectedStatus }` | 200 `OrderView` | 400、404、409 `ORDER_STATE_CHANGED`（`message` 為「訂單狀態已改變」，`details` 為 `{ status }`） |
 | `GET /merchant/orders` | 商家 | `status`（可多個） | 所屬商家的 `MerchantOrderView` 清單 | 400 |
-| `POST /merchant/orders/:id/:action` | 商家 | `action` 為 `accept`、`reject`、`cancel`、`ready`、`complete`、`uncollected` 之一；必填 `expectedStatus`，拒單或取消另附 `reason`，交付另附 `pickupCode` | 200 `MerchantOrderView` | 400、404、409 `ORDER_STATE_CHANGED`（同上）、422 `PICKUP_CODE_MISMATCH` |
+| `POST /merchant/orders/:id/:action` | 商家 | `action` 為 `accept`、`reject`、`cancel`、`ready`、`complete`、`uncollected` 之一，其他值回 404；必填 `expectedStatus`，拒單或取消另附 `reason`，交付另附 `pickupCode` | 200 `MerchantOrderView` | 400、404、409 `ORDER_STATE_CHANGED`（同上）、422 `PICKUP_CODE_MISMATCH` |
 
 商家查詢及狀態操作一律由 `OrderService` 以同一份白名單組成 `MerchantOrderView`：`id`、`merchantId`、`merchantName`、`status`、`total`、`items`、`cancelReason` 及六個訂單時間欄位（`createdAt`、`acceptedAt`、`readyAt`、`completedAt`、`cancelledAt`、`uncollectedAt`）。`items` 只含商品編號、名稱、單價、數量、小計與備註。學生的 `OrderView` 另含 `pickupCode`。
 
@@ -832,6 +846,10 @@ sequenceDiagram
 | React | 前端介面 | 19 | MIT | NFR-004、NFR-006 |
 | Vite | 前端建置 | 7 | MIT | — |
 | Vitest | 單元與整合測試 | 3 | MIT | — |
+| embedded-postgres | 沒有 `DATABASE_URL` 時，為整合測試啟動內嵌 PostgreSQL | 17 | MIT | — |
+| SuperTest | 整合測試送出 HTTP 請求 | 7 | MIT | — |
+| Testing Library、jsdom | 前端元件測試 | 16、31 | MIT | — |
+| Playwright | 端對端測試，操作真實瀏覽器 | 1 | Apache-2.0 | — |
 | PostgreSQL | 資料庫：交易、列鎖、唯一限制、CHECK | 17 | PostgreSQL License | FR-009、FR-015、NFR-002 |
 | Caddy | 反向代理，提供 HTTPS | 2 | Apache-2.0 | NFR-001 |
 | Mailpit | 模擬交付時接收驗證碼郵件 | 1 | MIT | FR-001 |
@@ -860,12 +878,23 @@ sequenceDiagram
 | 圖 3.3-B 訂單狀態圖 | 3.3.1 | [fig-3-3-b.mmd](./diagrams/fig-3-3-b.mmd) |
 | 圖 3.3-C 送單循序圖 | 3.3.2 | [fig-3-3-c.mmd](./diagrams/fig-3-3-c.mmd) |
 
+## 附錄 修改紀錄
+
+| 版本 | 日期 | 作者 | 說明 |
+| --- | --- | --- | --- |
+| v0.1 | 2026-12-02 | effwe | 草稿：依 MVP 需求建立 |
+| v1.0 | 2026-12-02 | effwe、Himegragi | 初審：處理設計審查意見，填入設計決策核准者 |
+| v1.1 | 2026-12-04 | effwe、Himegragi | 購物車改回 localStorage、移除跨分頁協調；處理 PR #13 一致性審查 |
+| v1.2 | 2026-12-05 | effwe | 處理 PR #14 第三輪一致性審查；圖另存 `.mmd` 原始檔 |
+| v1.3 | 2026-12-06 | effwe | 處理 PR #15 留言 R4（結果不明時收到 `PRICE_CHANGED` 保留原識別）；定版，12/22 組員簽核 |
+| v1.4 | 2026-12-22 | effwe、Claude Code（AI 修訂） | 併入 v1.3 後的修改：前端收到 401 導回登入頁。依程式比對補齊：2.2 加 415 與 `JsonOnlyMiddleware`；3.1.3、3.3.3 補 400、401；類別表與類別圖補 `CodeHasher`、`SubmissionLog`、`NoStoreMiddleware`、`setAccepting`，方法名稱改成與程式相同；`order_items` 補 `line_no`；驗證碼最多重抽 10 次；送出收到 4xx 的處理；第 4 章補測試工具 |
+
 ## 附錄 核准
 
-以下組員確認已讀過本規格，同意以上設計與 2.4 的設計決策。之後修改本文件，要再經以下組員同意。
+以下組員確認已讀過本規格，同意以上設計與 2.4 的設計決策。之後修改本文件，要再經以下組員同意，並在新版本的欄位簽核。
 
-| 姓名 | 日期 |
-| --- | --- |
-| 陳俋有 |  12/22 |
-| 傅宥睿 |  12/22 |
-| 吳崇豪 |  12/22 |
+| 姓名 | v1.3 | v1.4 |
+| --- | --- | --- |
+| 陳俋有 | 12/22 | 【待填】 |
+| 傅宥睿 | 12/22 | 【待填】 |
+| 吳崇豪 | 12/22 | 【待填】 |
