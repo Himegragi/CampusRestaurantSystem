@@ -1,16 +1,11 @@
 import { request } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { ADMIN_STATE, AUTH_DIR, BASE_URL, HERE, MAILPIT_URL, RUN_INFO, loginAPI, uniq } from './helpers'
+import { ADMIN_STATE, AUTH_DIR, RUN_INFO, loginAPI, uniq } from './helpers'
+import { BASE_URL, COMPOSE_ARGS, ENV_FILE, MAILPIT_URL, ROOT } from './environment'
 import type { RunInfo } from './helpers'
 
-const HOW_TO_START = [
-  '系統沒有在執行。請先在專案根目錄：',
-  '  cp .env.example .env     # 並把 LOGIN_CODE_SECRET 換成 openssl rand -hex 32 的結果',
-  '  docker compose up --build -d --wait',
-  '或直接執行 e2e/run.ps1（會自動建立 .env、重建系統並執行測試）。',
-].join('\n')
+const HOW_TO_START = '請執行 e2e/run.ps1，或依 e2e/README.md 啟動驗收環境。'
 
 function envValue(file: string, key: string): string | undefined {
   if (!existsSync(file)) return undefined
@@ -22,7 +17,6 @@ function envValue(file: string, key: string): string | undefined {
 }
 
 export default async function globalSetup(): Promise<void> {
-  const root = join(HERE, '..')
   const api = await request.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: true })
   try {
     const h = await api.get('/health')
@@ -46,11 +40,10 @@ export default async function globalSetup(): Promise<void> {
     const key = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'Path'
     env[key] = `${dockerBin};${env[key] ?? ''}`
   }
-  const dotenv = join(root, '.env')
-  const firstAdminEmail = envValue(dotenv, 'FIRST_ADMIN_EMAIL') ?? 'admin@campus.local'
+  const firstAdminEmail = process.env.FIRST_ADMIN_EMAIL ?? envValue(ENV_FILE, 'FIRST_ADMIN_EMAIL') ?? 'admin@campus.local'
   try {
-    execFileSync('docker', ['compose', 'exec', '-T', 'app', 'node', 'dist/identity/seed-admin.js'], {
-      cwd: root,
+    execFileSync('docker', [...COMPOSE_ARGS, 'exec', '-T', 'app', 'node', 'dist/identity/seed-admin.js'], {
+      cwd: ROOT,
       env,
       stdio: 'pipe',
     })

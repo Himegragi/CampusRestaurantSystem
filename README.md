@@ -26,10 +26,11 @@ MVP 決定前寫好的完整版需求與設計，保持原樣，只在想了解�
 
 需要 Docker Compose 2。
 
-1. 複製環境變數範本：`cp .env.example .env`，必要時修改密碼。
-2. 啟動：`docker compose up --build`。`app` 會先跑資料庫 migration 再啟動。
-3. 開啟 `https://localhost`；瀏覽器會警告 Caddy 內建 CA 不受信任，本機開發可略過。
-4. 系統寄出的信都進 Mailpit，網址 `http://127.0.0.1:8025`。
+1. 執行 `cp .env.example .env`，設定 `FIRST_ADMIN_EMAIL` 為首位管理員的信箱，並依需要修改密碼。
+2. 執行 `docker compose up --build -d`。`app` 會先執行資料庫 migration，完成後才啟動。
+3. 等 `docker compose ps` 顯示 `app` 為 healthy 後，執行 `docker compose exec app npm run seed:admin`。請在開放任何人登入前完成這一步，否則管理員信箱若先登入，系統會建立學生帳號，初始化指令便會拒絕該信箱。
+4. 開啟 `https://localhost`；瀏覽器會警告 Caddy 內建 CA 不受信任，本機開發可略過。
+5. 系統寄出的信都進 Mailpit，網址 `http://127.0.0.1:8025`。
 
 後端的開發與測試方式見 [server/README.md](server/README.md)，前端見 [web/README.md](web/README.md)。
 
@@ -44,7 +45,7 @@ MVP 決定前寫好的完整版需求與設計，保持原樣，只在想了解�
 | `scripts/sds_status.py` | 依 repo 內容檢查實際進度，與 [SDS 工作追蹤](docs/SDS_工作追蹤.md) 對照 |
 | `scripts/build_review_prompt.py` | 產生 SDS 審查 prompt，供 Claude、Codex、Antigravity 共用（見 [REVIEW.md](REVIEW.md)） |
 | `scripts/extract_sad_diagrams.py` | 把 SAD 的 Mermaid 圖抽成 `docs/diagrams/` 底下的 `.mmd` |
-| `scripts/build_sds_docx.py` | 繳交前把 SDS 轉成 Word；MVP 版加 `--source mvp/SDS.md`。預設輸出 `build/SDS.docx`，本文連結的圖會先產生成圖片（需要 pandoc、Node.js；`.puml` 另需 Java＋PlantUML） |
+| `scripts/build_sds_docx.py` | （可選）把 SDS 轉成 Word；MVP 版加 `--source mvp/SDS.md`。預設輸出 `build/SDS.docx`，本文連結的圖會先產生成圖片（需要 pandoc、Node.js；`.puml` 另需 Java＋PlantUML） |
 
 ## AI 使用紀錄
 

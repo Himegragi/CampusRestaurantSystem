@@ -48,7 +48,7 @@ test('S5 學生取消待商家確認的訂單，可用量加回', async ({ stude
     s,
     (u, method) => u.pathname === `/orders/${id}/cancel` && method === 'POST',
     () => s.getByRole('button', { name: '取消訂單', exact: true }).click(),
-    () => expect(s.getByText('訂單已取消')).toBeVisible(),
+    s.getByText('訂單已取消'),
   )
   await expect(s.getByTestId('order-status')).toHaveText('已取消')
   await expect(s.getByRole('button', { name: '取消訂單', exact: true })).toHaveCount(0)

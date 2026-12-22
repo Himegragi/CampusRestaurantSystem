@@ -1,12 +1,12 @@
 # 校園點餐系統 軟體設計規格書（SDS）
 
-> SDS 草稿｜MVP 版 v1.2｜2026-12-05｜需求依據：[MVP 需求](./需求.md)
+> SDS 定版｜MVP 版 v1.3｜2026-12-06｜需求依據：[MVP 需求](./需求.md)
 
 | 項目 | 內容 |
 | --- | --- |
 | 文件名稱 | 校園點餐系統 軟體設計規格書（Software Design Specification）MVP 版 |
-| 版本 | v1.2 (一致性檢查) |
-| 日期 | 2026-12-05 |
+| 版本 | v1.3 (定版) |
+| 日期 | 2026-12-06 |
 | 團隊 | Sam 汪不小心腳踏兩條船 |
 | 作者 | Himegragi、gavin101213、effwe |
 | Git repo | https://github.com/Himegragi/CampusRestaurantSystem |

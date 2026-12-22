@@ -8,7 +8,7 @@ import { formatMoney } from '../ui/format'
 import { useAction } from '../ui/useAction'
 import { removeLine, setLineNote, setLineQuantity } from './cart'
 import { StudentShell } from './StudentShell'
-import { MAX_NOTE_LENGTH, cartTotal } from './storage'
+import { MAX_NOTE_LENGTH, cartTotal, readPending } from './storage'
 import type { CartLine } from './storage'
 import { RETRY_WINDOW_MS, applyNewPrices, canRetry, giveUpPending, priceDetails, queryPending, retryPending, submitCart } from './submit'
 import type { SubmitOutcome } from './submit'
@@ -59,13 +59,27 @@ function CartView({ accountId }: { accountId: number }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [priceChange, setPriceChange] = useState<PriceChangedDetails | null>(null)
   const [info, setInfo] = useState<string | null>(null)
-  const [editError, setEditError] = useState<string | null>(null)
+  const [invalidLines, setInvalidLines] = useState<ReadonlySet<number>>(() => new Set())
+  const lines = cart?.lines ?? []
+  const hasInvalidLine = lines.some((line) => invalidLines.has(line.productId))
+  const reportInvalid = useCallback((productId: number, invalid: boolean) => {
+    setInvalidLines((previous) => {
+      if (previous.has(productId) === invalid) return previous
+      const next = new Set(previous)
+      if (invalid) next.add(productId)
+      else next.delete(productId)
+      return next
+    })
+  }, [])
   const [, setTick] = useState(0)
 
   const handle = useCallback((o: SubmitOutcome) => {
     switch (o.kind) {
       case 'created':
         navigate(`/student/orders/${o.order.id}`)
+        break
+      case 'storage-unavailable':
+        setNotice({ tone: 'error', message: '無法儲存送單識別，訂單尚未送出。請檢查瀏覽器儲存空間或設定後再試。' })
         break
       case 'reloading':
         break
@@ -92,6 +106,7 @@ function CartView({ accountId }: { accountId: number }) {
   }, [])
 
   const task = useAction(async (kind: Task): Promise<void> => {
+    if ((kind === 'submit' || kind === 'confirm-price') && hasInvalidLine) return
     setNotice(null)
     setInfo(null)
     let outcome: SubmitOutcome
@@ -109,9 +124,9 @@ function CartView({ accountId }: { accountId: number }) {
 
   // 重新整理或重新登入後、以及恢復連線時：只查詢，不自動重送
   useEffect(() => {
-    if (readHasPending(accountId)) void run('query')
+    if (readPending(accountId)) void run('query')
     const onOnline = () => {
-      if (readHasPending(accountId)) void run('query')
+      if (readPending(accountId)) void run('query')
     }
     window.addEventListener('online', onOnline)
     return () => window.removeEventListener('online', onOnline)
@@ -119,7 +134,6 @@ function CartView({ accountId }: { accountId: number }) {
 
   const locked = pending !== null
   const busy = task.pending
-  const lines = cart?.lines ?? []
   const retryOk = pending ? canRetry(pending) : false
 
   return (
@@ -152,7 +166,10 @@ function CartView({ accountId }: { accountId: number }) {
               type="button"
               disabled={busy}
               onClick={() => {
-                giveUpPending(accountId)
+                if (!giveUpPending(accountId)) {
+                  setNotice({ tone: 'error', message: '無法清除送單識別，請檢查瀏覽器儲存設定後再試。' })
+                  return
+                }
                 setNotice(null)
                 setInfo('已放棄這次送單，購物車可以修改。請到「我的訂單」確認原本的訂單是否已成立。')
               }}
@@ -194,7 +211,7 @@ function CartView({ accountId }: { accountId: number }) {
             ))}
           </ul>
           <div className="row">
-            <button className="btn btn--primary" type="button" disabled={busy} onClick={() => void run('confirm-price')}>
+            <button className="btn btn--primary" type="button" disabled={busy || hasInvalidLine} onClick={() => void run('confirm-price')}>
               接受新價格並送出
             </button>
             <button className="btn" type="button" onClick={() => setPriceChange(null)}>
@@ -214,11 +231,7 @@ function CartView({ accountId }: { accountId: number }) {
           <p className="muted">
             商家：<strong>{cart?.merchantName}</strong>
           </p>
-          {editError ? (
-            <p className="status status--error" role="alert">
-              {editError}
-            </p>
-          ) : null}
+          {hasInvalidLine && <p className="hint">請修正明細的數量或備註後再送出訂單。</p>}
           <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
             {lines.map((l) => (
               <CartLineRow
@@ -227,7 +240,7 @@ function CartView({ accountId }: { accountId: number }) {
                 accountId={accountId}
                 locked={locked || busy}
                 problem={notice?.highlights?.[l.productId]}
-                onError={setEditError}
+                onInvalid={reportInvalid}
               />
             ))}
           </ul>
@@ -240,7 +253,7 @@ function CartView({ accountId }: { accountId: number }) {
           <button
             className="btn btn--primary btn--block"
             type="button"
-            disabled={busy || lines.length === 0}
+            disabled={busy || hasInvalidLine}
             onClick={() => void run('submit')}
           >
             送出訂單
@@ -252,26 +265,18 @@ function CartView({ accountId }: { accountId: number }) {
   )
 }
 
-function readHasPending(accountId: number): boolean {
-  try {
-    return window.localStorage.getItem(`campus.pending.${accountId}`) !== null
-  } catch {
-    return false
-  }
-}
-
 function CartLineRow({
   line,
   accountId,
   locked,
   problem,
-  onError,
+  onInvalid,
 }: {
   line: CartLine
   accountId: number
   locked: boolean
   problem?: string
-  onError: (message: string | null) => void
+  onInvalid: (productId: number, invalid: boolean) => void
 }) {
   const [qty, setQty] = useState(String(line.quantity))
   const [note, setNote] = useState(line.note)
@@ -279,20 +284,28 @@ function CartLineRow({
   const [noteError, setNoteError] = useState<string | null>(null)
 
   // 其他分頁或改價改了這一筆時同步
-  useEffect(() => setQty(String(line.quantity)), [line.quantity])
-  useEffect(() => setNote(line.note), [line.note])
+  useEffect(() => {
+    setQty(String(line.quantity))
+    setQtyError(null)
+  }, [line.quantity])
+  useEffect(() => {
+    setNote(line.note)
+    setNoteError(null)
+  }, [line.note])
+  useEffect(() => {
+    onInvalid(line.productId, qtyError !== null || noteError !== null)
+  }, [line.productId, noteError, onInvalid, qtyError])
+  useEffect(() => () => onInvalid(line.productId, false), [line.productId, onInvalid])
 
   const changeQty = (text: string) => {
     setQty(text)
     const r = setLineQuantity(accountId, line.productId, text)
     setQtyError(r.ok ? null : r.message)
-    onError(null)
   }
   const changeNote = (text: string) => {
     setNote(text)
     const r = setLineNote(accountId, line.productId, text)
     setNoteError(r.ok ? null : r.message)
-    onError(null)
   }
 
   return (
@@ -340,10 +353,7 @@ function CartLineRow({
           type="button"
           disabled={locked}
           aria-label={`移除 ${line.name}`}
-          onClick={() => {
-            removeLine(accountId, line.productId)
-            onError(null)
-          }}
+          onClick={() => removeLine(accountId, line.productId)}
         >
           移除
         </button>

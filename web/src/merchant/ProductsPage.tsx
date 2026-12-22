@@ -161,17 +161,24 @@ function ProductRow({ product, onSaved }: { product: Product; onSaved: (p: Produ
   }
 
   const submit = async () => {
-    const v = validate(draft)
-    if (!v.ok) {
-      setFormError(v.message)
-      return
-    }
-    // 只送有變的欄位
     const patch: ProductPatch = {}
-    if (v.value.name !== product.name) patch.name = v.value.name
-    if (v.value.unitPrice !== product.unitPrice) patch.unitPrice = v.value.unitPrice
-    if (v.value.available !== product.available) patch.available = v.value.available
-    if (v.value.listed !== product.listed) patch.listed = v.value.listed
+    const name = draft.name.trim()
+    if (name !== product.name) {
+      const error = checkText(name, '商品名稱', 50)
+      if (error) return setFormError(error)
+      patch.name = name
+    }
+    if (draft.unitPrice.trim() !== String(product.unitPrice)) {
+      const price = parseIntIn(draft.unitPrice, '單價', 1, 9999)
+      if (!price.ok) return setFormError(price.message)
+      if (price.value !== product.unitPrice) patch.unitPrice = price.value
+    }
+    if (draft.available.trim() !== String(product.available)) {
+      const avail = parseIntIn(draft.available, '可用量', 0, 9999)
+      if (!avail.ok) return setFormError(avail.message)
+      if (avail.value !== product.available) patch.available = avail.value
+    }
+    if (draft.listed !== product.listed) patch.listed = draft.listed
     if (Object.keys(patch).length === 0) {
       setFormError('沒有變更')
       return

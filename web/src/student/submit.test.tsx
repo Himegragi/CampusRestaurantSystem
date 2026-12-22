@@ -42,6 +42,77 @@ afterEach(() => {
   window.location.hash = ''
 })
 
+it('無法保存送單識別時保留購物車並阻止送單', async () => {
+  seedCart(1, cartOf())
+  const { calls } = backend(() => NET_FAIL())
+  mount('#/student/cart')
+  await screen.findByText('合計')
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('空間不足', 'QuotaExceededError')
+  })
+  try {
+    submit()
+    await waitFor(() => expect((screen.getByRole('button', { name: '送出訂單' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(posts(calls)).toHaveLength(0)
+    expect(screen.getByText('無法儲存送單識別，訂單尚未送出。請檢查瀏覽器儲存空間或設定後再試。')).toBeTruthy()
+    expect(storedCart(1)).toEqual(cartOf())
+    expect(storedPending(1)).toBeNull()
+  } finally {
+    write.mockRestore()
+  }
+})
+
+it('送單結果不明且標記寫入失敗時，保留原識別並可查詢', async () => {
+  seedCart(1, cartOf())
+  const setItem = Storage.prototype.setItem
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (key === 'campus.pending.1' && JSON.parse(value).uncertain) {
+      throw new DOMException('空間不足', 'QuotaExceededError')
+    }
+    setItem.call(this, key, value)
+  })
+  try {
+    const { calls } = backend((req) => req.method === 'POST' ? NET_FAIL() : jsonResponse(404))
+    mount('#/student/cart')
+    await screen.findByText('合計')
+    submit()
+    const retry = await screen.findByRole('button', { name: '用原內容重試，可能成立訂單' })
+    const key = posts(calls)[0].headers['Idempotency-Key']
+    expect(storedPending(1)?.key).toBe(key)
+    fireEvent.click(retry)
+    await screen.findByText(/無法儲存送單識別/)
+    expect(posts(calls)).toHaveLength(1)
+    click('查詢結果')
+    await waitFor(() => expect(submissionGets(calls)[0]?.path).toBe('/orders/by-submission/' + key))
+    expect(storedPending(1)?.key).toBe(key)
+  } finally {
+    write.mockRestore()
+  }
+})
+
+it('修正或移除前無效明細會阻止送單', async () => {
+  seedCart(1, cartOf())
+  const { calls } = backend(() => NET_FAIL())
+  mount('#/student/cart')
+  await screen.findByText('合計')
+  const button = screen.getByRole('button', { name: '送出訂單' }) as HTMLButtonElement
+  const quantity = screen.getByLabelText('雞腿飯 數量')
+  fireEvent.change(quantity, { target: { value: '0' } })
+  fireEvent.change(screen.getByLabelText('紅茶 備註'), { target: { value: '字'.repeat(101) } })
+  expect(screen.getByText('數量必須是 1～20 的整數')).toBeTruthy()
+  expect(screen.getByText('備註不可超過 100 字')).toBeTruthy()
+  expect(button.disabled).toBe(true)
+  fireEvent.change(quantity, { target: { value: '3' } })
+  expect(button.disabled).toBe(true)
+  submit()
+  expect(posts(calls)).toHaveLength(0)
+  click('移除 紅茶')
+  expect(button.disabled).toBe(false)
+  submit()
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toMatchObject({ lines: [{ productId: 1, quantity: 3 }] })
+})
+
 describe('FR-013 確認新價格', () => {
   it('收到 409 PRICE_CHANGED 顯示新價格；確認後以新價格與新的 Idempotency-Key 送出並成立', async () => {
     seedCart(1, cartOf())

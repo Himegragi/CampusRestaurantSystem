@@ -15,7 +15,7 @@ export function LoginPage() {
   const [code, setCode] = useState('')
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [countdown, setCountdown] = useState(0)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [codeSent, setCodeSent] = useState(false)
 
   const counting = countdown > 0
   useEffect(() => {
@@ -25,12 +25,12 @@ export function LoginPage() {
   }, [counting])
 
   const requestCode = useAction(async () => {
-    setNotice(null)
+    setCodeSent(false)
     try {
       await api.post('/auth/code', { email: email.trim() })
     } catch (e) {
       if (e instanceof ApiError && (e.status === 429 || e.status === 503)) {
-        // 429 表示驗證碼已寄出、尚在等待；503 表示寄信失敗。兩者都依 Retry-After 倒數
+        // 寄信失敗也會進入冷卻。429 與 503 都依 Retry-After 倒數。
         setCountdown(e.retryAfterSeconds ?? DEFAULT_COOLDOWN)
         if (e.status === 429) setStep('code')
       }
@@ -38,7 +38,7 @@ export function LoginPage() {
     }
     setStep('code')
     setCountdown(DEFAULT_COOLDOWN)
-    setNotice('驗證碼已寄出，請到信箱查看')
+    setCodeSent(true)
   })
 
   const login = useAction(async () => {
@@ -85,8 +85,14 @@ export function LoginPage() {
       ) : (
         <>
           <form onSubmit={onCodeSubmit}>
-            <p className="hint">驗證碼已寄到 {email.trim()}</p>
-            {notice && <p className="status status--success">{notice}</p>}
+            {codeSent ? (
+              <>
+                <p className="hint">驗證碼已寄到 {email.trim()}</p>
+                <p className="status status--success">驗證碼已寄出，請到信箱查看</p>
+              </>
+            ) : (
+              <p className="hint">若已收到驗證碼，可在下方輸入。</p>
+            )}
             <label className="field">
               <span>驗證碼</span>
               <input

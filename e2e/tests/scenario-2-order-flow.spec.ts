@@ -15,7 +15,7 @@ import {
 
 test.use({ scenario: 's2-order-flow' })
 
-const XSS = '<script>alert(1)</script>'
+const XSS = '<script>alert(1)</script>' + 'a'.repeat(75)
 const LIMIT_MS = 10_000
 
 // 需求 §7-2：學生下單、商家 10 秒內看到、接單、備妥、核對取餐碼完成；並量測 FR-023 兩個方向。
@@ -50,9 +50,7 @@ test('S2 學生下單到商家完成取餐的完整流程（FR-023 ≤ 10 秒）
     s,
     (u, method) => u.pathname === '/orders' && method === 'POST',
     () => s.getByRole('button', { name: '送出訂單', exact: true }).click(),
-    async () => {
-      await expect(s).toHaveURL(/#\/student\/orders\/\d+/)
-    },
+    /#\/student\/orders\/\d+/,
   )
   const { t: tSubmit, res: createdRes } = await created
   expect(createdRes.status()).toBe(201)
@@ -77,13 +75,17 @@ test('S2 學生下單到商家完成取餐的完整流程（FR-023 ≤ 10 秒）
   await expect(row).toContainText('招牌雞腿飯 × 2')
   expect(await merchantVisibleText(merchant), 'FR-019：商家畫面不得出現取餐碼').not.toContain(code)
   await shot(merchant, 'merchant-new-order')
+  await expectNoHorizontalOverflow(merchant)
 
   // (b) 商家接單(200) → 學生頁（一直開著、不重新載入）顯示製作中
-  const accepted = watchResponse(
+  const isAccept = (u: URL, method: string) => u.pathname === `/merchant/orders/${id}/accept` && method === 'POST'
+  const accepted = watchResponse(merchant, isAccept)
+  await expectLoadingThenResult(
     merchant,
-    (u, method) => u.pathname === `/merchant/orders/${id}/accept` && method === 'POST',
+    isAccept,
+    () => row.getByRole('button', { name: '接單', exact: true }).click(),
+    merchant.getByText(`訂單 #${id} 已更新`),
   )
-  await row.getByRole('button', { name: '接單', exact: true }).click()
   const { t: tAccept, res: acceptRes } = await accepted
   expect(acceptRes.status()).toBe(200)
   await expect(s.getByTestId('order-status')).toHaveText('製作中', { timeout: LIMIT_MS + 5000 })
@@ -99,7 +101,7 @@ test('S2 學生下單到商家完成取餐的完整流程（FR-023 ≤ 10 秒）
     merchant,
     (u, method) => u.pathname === `/merchant/orders/${id}/ready` && method === 'POST',
     () => row.getByRole('button', { name: '備妥', exact: true }).click(),
-    () => expect(merchant.getByText(`訂單 #${id} 已更新`)).toBeVisible(),
+    merchant.getByText(`訂單 #${id} 已更新`),
   )
   await expect(row).toContainText('可取餐')
   await expect(s.getByTestId('order-status')).toHaveText('可取餐', { timeout: LIMIT_MS + 5000 })
@@ -136,7 +138,7 @@ test('S2 學生下單到商家完成取餐的完整流程（FR-023 ≤ 10 秒）
   expect(done).not.toHaveProperty('pickupCode')
 
   note('FR-019：商家看板（待商家確認、製作中、可取餐三個階段）去除時間／金額／編號後的文字都不含取餐碼，商家 API 回應也沒有 pickupCode 欄位')
-  note('NFR-001：備註 <script>alert(1)</script> 在學生訂單頁與商家看板都以純文字顯示，沒有任何 dialog 事件')
-  note('NFR-004：學生端 360 px 寬，購物車與訂單頁沒有橫向捲動')
-  note('NFR-006：送單與備妥都先顯示「處理中…」，伺服器回應後才進入成功狀態；錯誤取餐碼顯示伺服器訊息且狀態不變')
+  note('NFR-001：含 <script>alert(1)</script> 的長備註 在學生訂單頁與商家看板都以純文字顯示，沒有任何 dialog 事件')
+  note('NFR-004：學生端 360 px 寬，購物車與訂單頁沒有橫向捲動，1024 px 寬的商家看板顯示長備註時也沒有橫向捲動')
+  note('NFR-006：送單、接單與備妥都先顯示「處理中…」，伺服器回應後才進入成功狀態；錯誤取餐碼顯示伺服器訊息且狀態不變')
 })

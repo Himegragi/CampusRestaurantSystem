@@ -58,6 +58,8 @@ describe('登入頁', () => {
     expect(screen.getByText('請稍後再重新寄送驗證碼')).toBeTruthy()
     const resend = screen.getByRole('button', { name: '重新寄送驗證碼' }) as HTMLButtonElement
     expect(resend.disabled).toBe(true)
+    expect(screen.queryByText(/驗證碼已寄/)).toBeNull()
+    expect(screen.getByLabelText('驗證碼')).toBeTruthy()
     expect(screen.getByText('12 秒後可重寄')).toBeTruthy()
     await act(async () => { await vi.advanceTimersByTimeAsync(11_000) })
     expect(resend.disabled).toBe(true)

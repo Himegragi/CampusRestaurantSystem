@@ -1,0 +1,9 @@
+services:
+  proxy:
+    environment:
+      SITE_ADDRESS: localhost
+    ports: !override
+      - "127.0.0.1:8443:443"
+  mailpit:
+    ports: !override
+      - "127.0.0.1:18025:8025"

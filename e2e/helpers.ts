@@ -1,16 +1,12 @@
 import { expect, request as pwRequest } from '@playwright/test'
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { BASE_URL, HERE, MAILPIT_URL } from './environment'
 
-export const BASE_URL = 'https://localhost'
-export const MAILPIT_URL = 'http://127.0.0.1:8025'
-export const HERE = dirname(fileURLToPath(import.meta.url))
 export const AUTH_DIR = join(HERE, '.auth')
 export const ADMIN_STATE = join(AUTH_DIR, 'admin.json')
 export const RUN_INFO = join(AUTH_DIR, 'run.json')
-export const EVIDENCE_DIR = join(HERE, '..', 'mvp', 'acceptance', '2026-12-07')
 
 export interface RunInfo {
   /** 第一位管理員（FIRST_ADMIN_EMAIL），登入狀態存在 ADMIN_STATE，供 API 準備資料用 */
@@ -175,7 +171,7 @@ export async function openCart(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: '購物車', exact: true })).toBeVisible()
 }
 
-/** 目前頁面沒有橫向捲動（NFR-004：360 px 寬） */
+/** 目前頁面沒有橫向捲動（NFR-004） */
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
   expect(o.sw, `scrollWidth ${o.sw} > clientWidth ${o.cw}`).toBeLessThanOrEqual(o.cw)
@@ -199,30 +195,45 @@ export async function merchantVisibleText(page: Page): Promise<string> {
     .replace(/× \d+/g, '')
 }
 
-/**
- * NFR-006：在請求送出前延遲 delayMs，確認畫面先顯示「處理中…」、之後才出現結果。
- * 回傳真正量到的「處理中…」可見時間點（只要看得到就算）。
- */
+/** NFR-006：攔住操作請求，確認處理中可見且成功狀態尚未出現。 */
 export async function expectLoadingThenResult(
   page: Page,
   match: (url: URL, method: string) => boolean,
   action: () => Promise<void>,
-  result: () => Promise<void>,
-  delayMs = 700,
+  result: Locator | RegExp,
 ): Promise<void> {
-  const handler = async (route: import('@playwright/test').Route) => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  let held = false
+  // 移除攔截前要等處理中的請求都放行，否則 Playwright 會先接手，continue() 就會失敗
+  const inFlight = new Set<Promise<void>>()
+  const forward = async (route: Route) => {
     const req = route.request()
-    if (match(new URL(req.url()), req.method())) await sleep(delayMs)
+    if (match(new URL(req.url()), req.method())) {
+      held = true
+      await gate
+    }
     await route.continue()
+  }
+  const handler = (route: Route): Promise<void> => {
+    const p = forward(route).finally(() => inFlight.delete(p))
+    inFlight.add(p)
+    return p
   }
   await page.route('**/*', handler)
   try {
     await action()
+    await expect.poll(() => held).toBe(true)
     await expect(page.getByText('處理中…').first()).toBeVisible()
-    await result()
+    if (result instanceof RegExp) expect(page.url(), '回應前不得導向成功頁').not.toMatch(result)
+    else expect(await result.isVisible(), '回應前不得顯示成功結果').toBe(false)
   } finally {
+    release()
+    await Promise.allSettled([...inFlight])
     await page.unroute('**/*', handler)
   }
+  if (result instanceof RegExp) await expect(page).toHaveURL(result)
+  else await expect(result).toBeVisible()
 }
 
 /** 在回應事件送達的當下記錄時間（量測 FR-023 的 t0），不受後續測試步驟延遲影響 */

@@ -75,6 +75,25 @@ describe('商品管理', () => {
     expect(posts(calls, 'PATCH')[0].body).toEqual({ unitPrice: 60 })
   })
 
+  it('可用量超過上限時仍可改價，修改可用量仍須符合上限', async () => {
+    const product = prod(1, { available: 10000 })
+    const { calls } = mockFetch((req) =>
+      req.method === 'PATCH' ? jsonResponse(200, { ...product, unitPrice: 60 }) : jsonResponse(200, [product]),
+    )
+    render(<ProductsPage />)
+    await screen.findByText('餐點1')
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
+    fireEvent.change(screen.getByLabelText('編輯單價'), { target: { value: '60' } })
+    fireEvent.change(screen.getByLabelText('編輯可用量'), { target: { value: '10001' } })
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    expect(screen.getByText('可用量必須是 0～9999 的整數')).toBeTruthy()
+    expect(posts(calls, 'PATCH')).toHaveLength(0)
+    fireEvent.change(screen.getByLabelText('編輯可用量'), { target: { value: '10000' } })
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    await screen.findByText('NT$ 60')
+    expect(posts(calls, 'PATCH').map((req) => req.body)).toEqual([{ unitPrice: 60 }])
+  })
+
   it('可用量歸零後仍是上架', async () => {
     const { calls } = mockFetch((req) =>
       req.method === 'PATCH' ? jsonResponse(200, prod(1, { available: 0 })) : jsonResponse(200, [prod(1, { available: 1 })]),
