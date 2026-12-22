@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { formatMoney } from '../ui/format'
 import { addToCart } from './cart'
 import { StudentShell } from './StudentShell'
-import { errorMessage, useFetch } from './useFetch'
+import { errorMessage, useFetch, type FetchState } from './useFetch'
 
 interface PendingAdd {
   product: MenuProduct
@@ -42,20 +42,7 @@ export function MenuPage({ merchantId }: { merchantId: string }) {
       <p>
         <Link to="/student">← 回商家列表</Link>
       </p>
-      {menu.loading ? (
-        <p className="status status--loading" role="status">
-          載入中…
-        </p>
-      ) : menu.error !== undefined || !view ? (
-        <div>
-          <p className="status status--error" role="alert">
-            {menu.error instanceof ApiError && menu.error.status === 404 ? '找不到這家店' : errorMessage(menu.error)}
-          </p>
-          <button className="btn" type="button" onClick={menu.reload}>
-            重新載入
-          </button>
-        </div>
-      ) : (
+      {view ? (
         <>
           <h1>{view.name}</h1>
           {view.location ? <p className="muted">{view.location}</p> : null}
@@ -134,7 +121,35 @@ export function MenuPage({ merchantId }: { merchantId: string }) {
             前往購物車
           </Link>
         </>
+      ) : (
+        <MenuLoadStatus menu={menu} />
       )}
     </StudentShell>
   )
+}
+
+/** 菜單還沒載入時顯示的狀態：載入中，或載入失敗（可重新載入） */
+function MenuLoadStatus({ menu }: { menu: FetchState<MenuView> }) {
+  if (menu.loading) {
+    return (
+      <p className="status status--loading" role="status">
+        載入中…
+      </p>
+    )
+  }
+  return (
+    <div>
+      <p className="status status--error" role="alert">
+        {menuErrorMessage(menu.error)}
+      </p>
+      <button className="btn" type="button" onClick={menu.reload}>
+        重新載入
+      </button>
+    </div>
+  )
+}
+
+function menuErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) return '找不到這家店'
+  return errorMessage(error)
 }

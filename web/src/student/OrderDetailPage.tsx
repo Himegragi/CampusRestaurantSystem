@@ -5,7 +5,7 @@ import { ActionStatus } from '../ui/ActionStatus'
 import { StaleNotice } from '../ui/StaleNotice'
 import { formatMoney, formatTime, orderStatusLabel } from '../ui/format'
 import { useAction } from '../ui/useAction'
-import { usePolling } from '../ui/usePolling'
+import { usePolling, type PollingResult } from '../ui/usePolling'
 import { StudentShell } from './StudentShell'
 import { errorMessage } from './useFetch'
 
@@ -47,15 +47,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <Link to="/student/orders">← 我的訂單</Link>
       </p>
       <StaleNotice stale={polling.stale} />
-      {polling.loading ? (
-        <p className="status status--loading" role="status">
-          載入中…
-        </p>
-      ) : !order ? (
-        <p className="status status--error" role="alert">
-          {polling.error instanceof ApiError && polling.error.status === 404 ? '找不到訂單' : errorMessage(polling.error)}
-        </p>
-      ) : (
+      {order ? (
         <>
           <div className="row row--between">
             <h1>{order.merchantName}</h1>
@@ -109,7 +101,30 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           ) : null}
           <ActionStatus state={cancel.state} successMessage="訂單已取消" />
         </>
+      ) : (
+        <OrderLoadStatus polling={polling} />
       )}
     </StudentShell>
   )
+}
+
+/** 訂單還沒載入時顯示的狀態：載入中，或載入失敗 */
+function OrderLoadStatus({ polling }: { polling: PollingResult<OrderView> }) {
+  if (polling.loading) {
+    return (
+      <p className="status status--loading" role="status">
+        載入中…
+      </p>
+    )
+  }
+  return (
+    <p className="status status--error" role="alert">
+      {orderErrorMessage(polling.error)}
+    </p>
+  )
+}
+
+function orderErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) return '找不到訂單'
+  return errorMessage(error)
 }

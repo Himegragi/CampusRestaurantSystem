@@ -156,10 +156,17 @@ export const cartCount = (cart: Cart | null): number => (cart ? cart.lines.reduc
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; message: string }
 
+/** 把數量輸入轉成要檢查的文字；不是整數的數字直接不合法，回傳 null */
+function quantityText(input: string | number): string | null {
+  if (typeof input === 'string') return input.trim()
+  if (Number.isInteger(input)) return String(input)
+  return null
+}
+
 /** 數量：1～20 的整數（字串必須是純數字，拒絕 0、21、1.5、空白、文字） */
 export function validateQuantity(input: string | number): Validation<number> {
-  const text = typeof input === 'number' ? (Number.isInteger(input) ? String(input) : 'x') : input.trim()
-  if (!/^\d{1,3}$/.test(text)) return { ok: false, message: QUANTITY_MESSAGE }
+  const text = quantityText(input)
+  if (text === null || !/^\d{1,3}$/.test(text)) return { ok: false, message: QUANTITY_MESSAGE }
   const n = Number(text)
   return n >= 1 && n <= MAX_QUANTITY ? { ok: true, value: n } : { ok: false, message: QUANTITY_MESSAGE }
 }

@@ -21,6 +21,13 @@ export interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null)
 
+/** 讀取登入狀態失敗時，登入頁要顯示的訊息；401 只代表尚未登入，不算錯誤 */
+function meErrorMessage(e: unknown): string | null {
+  if (e instanceof ApiError && e.status === 401) return null
+  if (e instanceof Error) return e.message
+  return null
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [account, setAccount] = useState<Account | null>(null)
@@ -44,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted.current) return
       setAccount(null)
       setStatus('anonymous')
-      setError(e instanceof ApiError && e.status === 401 ? null : e instanceof Error ? e.message : null)
+      setError(meErrorMessage(e))
     }
   }, [])
 

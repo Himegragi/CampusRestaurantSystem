@@ -8,7 +8,7 @@ import { ActionStatus } from '../ui/ActionStatus'
 import { StaleNotice } from '../ui/StaleNotice'
 import { formatMoney, formatTime, orderStatusLabel } from '../ui/format'
 import { useAction } from '../ui/useAction'
-import { usePolling } from '../ui/usePolling'
+import { usePolling, type PollingResult } from '../ui/usePolling'
 import { MerchantShell } from './MerchantShell'
 import { checkPickupCode, checkReason } from './validation'
 
@@ -48,6 +48,14 @@ interface ActionArgs {
   order: MerchantOrderView
   def: ActionDef
   extra: { reason?: string; pickupCode?: string }
+}
+
+/** 第一次載入就失敗、手上還沒有任何訂單時，才顯示「將自動重試」 */
+function firstLoadFailed(polling: PollingResult<MerchantOrderView[]>): boolean {
+  if (polling.data) return false // 已有訂單可顯示
+  if (polling.loading) return false // 還在載入
+  if (polling.stale) return false // 已連續失敗，改由 StaleNotice 提示
+  return polling.error !== null
 }
 
 export function OrdersPage() {
@@ -140,7 +148,7 @@ export function OrdersPage() {
           載入中…
         </p>
       )}
-      {!orders && !polling.loading && polling.error !== null && !polling.stale && (
+      {firstLoadFailed(polling) && (
         <p className="status status--network" role="alert">
           訂單載入失敗，將自動重試
         </p>

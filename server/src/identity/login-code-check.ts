@@ -9,13 +9,24 @@ export interface LoginCodeRow {
 
 export type CodeCheckResult = 'INVALID' | 'MISMATCH' | 'MATCH'
 
+const MAX_FAILED_ATTEMPTS = 5
+
+// 還能兌換：有這組碼、還沒用過、還沒到期、錯誤次數未滿
+function isRedeemable(row: LoginCodeRow | null, now: Date): row is LoginCodeRow {
+  if (row === null) return false
+  if (row.usedAt !== null) return false
+  if (now >= row.expiresAt) return false
+  return row.failedAttempts < MAX_FAILED_ATTEMPTS
+}
+
+// 長度不同時 timingSafeEqual 會拋例外，所以先比長度
+function sameHash(a: Uint8Array, b: Uint8Array): boolean {
+  return a.byteLength === b.byteLength && timingSafeEqual(a, b)
+}
+
 export function checkCode(row: LoginCodeRow | null, codeHash: Uint8Array, now: Date): CodeCheckResult {
-  if (!row || row.usedAt !== null || now >= row.expiresAt || row.failedAttempts >= 5) {
-    return 'INVALID'
-  }
-  if (row.codeHash.byteLength !== codeHash.byteLength || !timingSafeEqual(row.codeHash, codeHash)) {
-    return 'MISMATCH'
-  }
+  if (!isRedeemable(row, now)) return 'INVALID'
+  if (!sameHash(row.codeHash, codeHash)) return 'MISMATCH'
   return 'MATCH'
 }
 

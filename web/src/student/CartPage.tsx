@@ -152,15 +152,12 @@ function CartView({ accountId }: { accountId: number }) {
             <button className="btn btn--block" type="button" disabled={busy} onClick={() => void run('query')}>
               查詢結果
             </button>
-            {retryOk ? (
-              <button className="btn btn--block" type="button" disabled={busy} onClick={() => void run('retry')}>
-                用原內容重試，可能成立訂單
-              </button>
-            ) : pending.uncertain ? (
-              <p className="hint">
-                首次送出已超過 {RETRY_WINDOW_MS / 60000} 分鐘，只能查詢結果，不能重送。
-              </p>
-            ) : null}
+            <RetryOption
+              retryOk={retryOk}
+              uncertain={pending.uncertain}
+              busy={busy}
+              onRetry={() => void run('retry')}
+            />
             <button
               className="btn btn--block"
               type="button"
@@ -263,6 +260,35 @@ function CartView({ accountId }: { accountId: number }) {
       <ActionStatus state={task.state} />
     </>
   )
+}
+
+/** 結果待確認時的重試選項：還能重試就給按鈕；結果不明但已超過時限就說明只能查詢；其他情況不顯示 */
+function RetryOption({
+  retryOk,
+  uncertain,
+  busy,
+  onRetry,
+}: {
+  retryOk: boolean
+  uncertain: boolean
+  busy: boolean
+  onRetry: () => void
+}) {
+  if (retryOk) {
+    return (
+      <button className="btn btn--block" type="button" disabled={busy} onClick={onRetry}>
+        用原內容重試，可能成立訂單
+      </button>
+    )
+  }
+  if (uncertain) {
+    return (
+      <p className="hint">
+        首次送出已超過 {RETRY_WINDOW_MS / 60000} 分鐘，只能查詢結果，不能重送。
+      </p>
+    )
+  }
+  return null
 }
 
 function CartLineRow({

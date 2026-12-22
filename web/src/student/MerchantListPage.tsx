@@ -1,27 +1,14 @@
 import { Link } from '../app/router'
 import type { MerchantSummary } from '../api/types'
 import { StudentShell } from './StudentShell'
-import { errorMessage, useFetch } from './useFetch'
+import { errorMessage, useFetch, type FetchState } from './useFetch'
 
 export function MerchantListPage() {
   const merchants = useFetch<MerchantSummary[]>('/merchants')
   return (
     <StudentShell>
       <h1>商家</h1>
-      {merchants.loading ? (
-        <p className="status status--loading" role="status">
-          載入中…
-        </p>
-      ) : merchants.error !== undefined ? (
-        <div>
-          <p className="status status--error" role="alert">
-            {errorMessage(merchants.error)}
-          </p>
-          <button className="btn" type="button" onClick={merchants.reload}>
-            重新載入
-          </button>
-        </div>
-      ) : merchants.data && merchants.data.length > 0 ? (
+      {merchants.data && merchants.data.length > 0 ? (
         <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
           {merchants.data.map((m) => (
             <li key={m.id}>
@@ -40,8 +27,32 @@ export function MerchantListPage() {
           ))}
         </ul>
       ) : (
-        <p className="muted">目前沒有商家</p>
+        <MerchantListStatus merchants={merchants} />
       )}
     </StudentShell>
   )
+}
+
+/** 沒有商家可列時顯示的狀態：載入中、載入失敗，或目前沒有商家 */
+function MerchantListStatus({ merchants }: { merchants: FetchState<MerchantSummary[]> }) {
+  if (merchants.loading) {
+    return (
+      <p className="status status--loading" role="status">
+        載入中…
+      </p>
+    )
+  }
+  if (merchants.error !== undefined) {
+    return (
+      <div>
+        <p className="status status--error" role="alert">
+          {errorMessage(merchants.error)}
+        </p>
+        <button className="btn" type="button" onClick={merchants.reload}>
+          重新載入
+        </button>
+      </div>
+    )
+  }
+  return <p className="muted">目前沒有商家</p>
 }
