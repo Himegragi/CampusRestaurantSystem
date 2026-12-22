@@ -12,6 +12,7 @@ export const RETRY_WINDOW_MS = 10 * 60 * 1000
 
 export type SubmitOutcome =
   | { kind: 'created'; order: OrderView }
+  | { kind: 'storage-unavailable' }
   /** 畫面帳號與目前登入帳號不同：已重新載入頁面，沒有送單 */
   | { kind: 'reloading' }
   /** 購物車已清空（例如別的分頁已送出），沒有送單 */
@@ -58,8 +59,7 @@ function markUncertain(accountId: number, key: string): void {
 function complete(accountId: number, key: string): void {
   const p = readPending(accountId)
   if (p && p.key === key) {
-    writePending(accountId, null)
-    writeCart(accountId, null)
+    if (writeCart(accountId, null)) writePending(accountId, null)
   }
 }
 
@@ -120,7 +120,12 @@ async function rejected(accountId: number, p: PendingSubmission, error: ApiError
 /** 按下「送出訂單」 */
 export async function submitCart(accountId: number): Promise<SubmitOutcome> {
   if (!(await accountMatches(accountId))) return { kind: 'reloading' }
-  const pending = readPending(accountId)
+  let pending: PendingSubmission | null
+  try {
+    pending = readPending(accountId, true)
+  } catch {
+    return { kind: 'storage-unavailable' }
+  }
   if (pending) return queryKey(accountId, pending) // 沿用同一個識別並查詢，不產生新的
   const cart = readCart(accountId)
   if (!cart || cart.lines.length === 0) return { kind: 'empty' }
@@ -137,7 +142,7 @@ export async function submitCart(accountId: number): Promise<SubmitOutcome> {
     firstSentAt: Date.now(),
     uncertain: false,
   }
-  writePending(accountId, fresh)
+  if (!writePending(accountId, fresh)) return { kind: 'storage-unavailable' }
   return post(accountId, fresh)
 }
 
@@ -148,13 +153,13 @@ export async function retryPending(accountId: number): Promise<SubmitOutcome> {
   if (!stored) return { kind: 'empty' }
   if (Date.now() - stored.firstSentAt >= RETRY_WINDOW_MS) return { kind: 'expired' }
   const p = { ...stored, uncertain: true }
-  writePending(accountId, p)
+  if (!writePending(accountId, p)) return { kind: 'storage-unavailable' }
   return post(accountId, p)
 }
 
 /** 放棄這次送單：清除識別，購物車恢復可修改；舊識別不再使用 */
-export function giveUpPending(accountId: number): void {
-  writePending(accountId, null)
+export function giveUpPending(accountId: number): boolean {
+  return writePending(accountId, null)
 }
 
 /** 學生確認新價格：改寫購物車中該商品所有明細的預期名稱與單價 */

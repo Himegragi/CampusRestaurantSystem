@@ -1,7 +1,7 @@
 import type { SubmitOrderLine } from '../api/types'
 
 // 購物車與待確認的送單（SDS 3.3.2「前端恢復送單」）：存在 localStorage，以學生帳號編號區分。
-// 每次存取都包 try/catch；localStorage 不能用時退回記憶體（只在這個分頁有效）。
+// 購物車寫入失敗時可暫存於本分頁；送單識別須經 localStorage 回讀確認。
 
 export const STORAGE_EVENT = 'campus:storage'
 export const MAX_QUANTITY = 20
@@ -34,28 +34,20 @@ export interface PendingSubmission {
 export const cartKey = (accountId: number): string => `campus.cart.${accountId}`
 export const pendingKey = (accountId: number): string => `campus.pending.${accountId}`
 
-const memory = new Map<string, string>()
+const cartFallback = new Map<string, string | null>()
+const uncertainKeys = new Map<number, string>()
 
-export function readRaw(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key)
-  } catch {
-    return memory.get(key) ?? null
-  }
+function notifyStorage(): void {
+  window.dispatchEvent(new Event(STORAGE_EVENT))
 }
 
-export function writeRaw(key: string, value: string | null): void {
+function writeLocal(key: string, value: string | null): boolean {
   try {
     if (value === null) window.localStorage.removeItem(key)
     else window.localStorage.setItem(key, value)
+    return window.localStorage.getItem(key) === value
   } catch {
-    if (value === null) memory.delete(key)
-    else memory.set(key, value)
-  }
-  try {
-    window.dispatchEvent(new Event(STORAGE_EVENT))
-  } catch {
-    // 沒有 window 事件也不影響資料
+    return false
   }
 }
 
@@ -113,16 +105,49 @@ function parsePending(raw: string | null): PendingSubmission | null {
 
 export const parseStored = { cart: parseCart, pending: parsePending }
 
-export const readCart = (accountId: number): Cart | null => parseCart(readRaw(cartKey(accountId)))
-export const writeCart = (accountId: number, cart: Cart | null): void =>
-  writeRaw(cartKey(accountId), cart && cart.lines.length > 0 ? JSON.stringify(cart) : null)
-export const readPending = (accountId: number): PendingSubmission | null => parsePending(readRaw(pendingKey(accountId)))
-export const writePending = (accountId: number, p: PendingSubmission | null): void =>
-  writeRaw(pendingKey(accountId), p ? JSON.stringify(p) : null)
+function readCartRaw(accountId: number): string | null {
+  const key = cartKey(accountId)
+  try {
+    return cartFallback.has(key) ? cartFallback.get(key) ?? null : window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+export const readCart = (accountId: number): Cart | null => parseCart(readCartRaw(accountId))
+
+export function writeCart(accountId: number, cart: Cart | null): boolean {
+  const key = cartKey(accountId)
+  const value = cart && cart.lines.length > 0 ? JSON.stringify(cart) : null
+  const saved = writeLocal(key, value)
+  if (saved) cartFallback.delete(key)
+  else cartFallback.set(key, value)
+  notifyStorage()
+  return saved
+}
+
+export function readPending(accountId: number, requireStorage = false): PendingSubmission | null {
+  try {
+    const p = parsePending(window.localStorage.getItem(pendingKey(accountId)))
+    if (p && uncertainKeys.get(accountId) === p.key) p.uncertain = true
+    return p
+  } catch (error) {
+    if (requireStorage) throw error
+    return null
+  }
+}
+
+export function writePending(accountId: number, p: PendingSubmission | null): boolean {
+  const saved = writeLocal(pendingKey(accountId), p ? JSON.stringify(p) : null)
+  if (saved) uncertainKeys.delete(accountId)
+  else if (p?.uncertain) uncertainKeys.set(accountId, p.key)
+  notifyStorage()
+  return saved
+}
 
 /** useSyncExternalStore 用：兩個值串成同一個字串，沒變就是同一個快照 */
 export const storageSnapshot = (accountId: number): string =>
-  JSON.stringify([readRaw(cartKey(accountId)), readRaw(pendingKey(accountId))])
+  JSON.stringify([readCartRaw(accountId), JSON.stringify(readPending(accountId))])
 
 export const cartTotal = (lines: readonly CartLine[]): number =>
   lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0)
