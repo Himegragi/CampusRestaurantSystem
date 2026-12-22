@@ -77,6 +77,31 @@ test('未登入開啟學生、商家、管理頁面一律導向登入頁', tc('T
   }
 })
 
+test('使用中 Session 失效：訂單頁下一次輪詢、購物車按送出都導回登入頁並說明，沒有成立訂單', tc('TC-002-01'), async ({ mobile, sys }) => {
+  const m = await sys.merchant({ products: [{ name: '滷肉飯', unitPrice: 60, available: 10 }] })
+  const notice = '登入已失效，請重新登入'
+  // 用 API 登出同一個 Session，讓瀏覽器手上的 cookie 失效
+  const viewer = await sys.student()
+  const orders = await mobile({ as: viewer })
+  await orders.goto('/#/student/orders')
+  await expect(orders.getByRole('heading', { name: '我的訂單' })).toBeVisible()
+  expect((await viewer.post('/auth/logout')).status).toBe(204)
+  await expect(orders).toHaveURL(/#\/login$/, { timeout: 10_000 })
+  await expect(orders.getByRole('alert')).toHaveText(notice)
+
+  const buyer = await sys.student()
+  const page = await mobile({ as: buyer })
+  await openMenu(page, m.id, m.name)
+  await addToCart(page, '滷肉飯', 2)
+  await openCart(page)
+  expect((await buyer.post('/auth/logout')).status).toBe(204)
+  await submitButton(page).click()
+  await expect(page).toHaveURL(/#\/login$/)
+  await expect(page.getByRole('alert')).toHaveText(notice)
+  expect(await merchantOrders(m.api)).toEqual([])
+  expect((await stockOf(m.api))[m.p('滷肉飯').id]).toBe(10)
+})
+
 // ---------------- 菜單與購物車 ----------------
 
 test('加入其他商家的商品前要確認：取消則保留原購物車，確認後清空再加入', tc('TC-011-01'), async ({ mobile, sys }) => {

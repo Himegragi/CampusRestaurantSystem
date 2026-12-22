@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError, api } from '../api/client'
+import { ApiError, api, setUnauthenticatedHandler } from '../api/client'
 import type { Account } from '../api/types'
+
+export const SESSION_EXPIRED_MESSAGE = '登入已失效，請重新登入'
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated'
 
@@ -9,7 +11,7 @@ export interface AuthValue {
   status: AuthStatus
   /** GET /auth/me 的結果；未登入時為 null */
   account: Account | null
-  /** 讀取目前登入狀態失敗（不是 401）時的訊息 */
+  /** 讀取目前登入狀態失敗（不是 401）或使用中登入失效時的訊息，顯示在登入頁 */
   error: string | null
   /** 重新讀取 GET /auth/me（登入成功後呼叫） */
   refresh: () => Promise<void>
@@ -62,6 +64,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  // 使用中 Session 失效（FR-002）：任何 API 回 401 就視為未登入，由 App 導向登入頁。
+  // 用 layout effect，才會早於頁面在 effect 裡送出的第一個請求
+  useLayoutEffect(() => {
+    if (status !== 'authenticated') return
+    let active = true
+    setUnauthenticatedHandler(() => {
+      if (!active) return
+      setAccount(null)
+      setError(SESSION_EXPIRED_MESSAGE)
+      setStatus('anonymous')
+    })
+    return () => {
+      active = false
+      setUnauthenticatedHandler(null)
+    }
+  }, [status])
 
   const value = useMemo(
     () => ({ status, account, error, refresh, logout }),
