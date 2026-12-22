@@ -10,13 +10,13 @@ classDiagram
     direction LR
     class AuthController {
         +requestCode(body) HttpResponse
-        +login(body) HttpResponse
+        +loginWithCode(body) HttpResponse
         +logout(sid) void
         +me(actor) AccountView
     }
     class AccountAdminController {
-        +listAccounts(actor) AccountView[]
-        +createAccount(actor, body) AccountId
+        +list() AccountView[]
+        +create(body) AccountId
     }
     class LoginService {
         +requestCode(email) RequestCodeResult
@@ -32,6 +32,10 @@ classDiagram
         INVALID
         MISMATCH
         MATCH
+    }
+    class CodeHasher {
+        +generate() string
+        +hash(code) Bytes
     }
     class LoginCodeRepository {
         +lockForIssue(tx, email) OptionalLoginCode
@@ -81,6 +85,7 @@ classDiagram
     LoginService ..> LoginCodeCheck
     LoginCodeCheck ..> CodeCheckResult
     LoginService --> LoginCodeRepository
+    LoginService --> CodeHasher
     LoginService --> Db
     LoginService --> AccountService
     LoginService --> SessionStore

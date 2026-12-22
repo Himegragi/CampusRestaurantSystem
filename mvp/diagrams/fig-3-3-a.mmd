@@ -41,6 +41,9 @@ classDiagram
     class PickupCodeGenerator {
         +generate() string
     }
+    class SubmissionLog {
+        +record(entry) void
+    }
     class OrderRepository {
         +findByKey(studentId, key) OptionalOrder
         +listForStudent(studentId, page) Order[]
@@ -75,6 +78,7 @@ classDiagram
 
     StudentOrderController --> OrderService
     StudentOrderController ..> SubmitOrderResult
+    StudentOrderController --> SubmissionLog
     MerchantOrderController --> OrderService
     OrderService ..> SubmitOrderResult
     OrderService --> OrderStateMachine

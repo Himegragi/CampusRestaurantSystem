@@ -42,8 +42,8 @@ classDiagram
         +releaseForOrder(tx, lines) void
     }
     class StockReservation {
-        -mergeLines(lines) Line[]
-        -check(merchant, products, lines) Failure
+        +mergeLines(lines) Line[]
+        -check(request, merged, locked) Failure
     }
     class ReserveOk {
         <<value>>
@@ -63,6 +63,7 @@ classDiagram
         +lockShared(tx, id) Merchant
         +insert(input) MerchantId
         +update(id, patch) Merchant
+        +setAccepting(id, accepting) Merchant
     }
     class ProductRepository {
         +listByMerchant(merchantId, listedOnly) Product[]
