@@ -249,14 +249,62 @@ describe('TC-015-03 回應遺失後先查證，不重複送單', () => {
     expect(storedPending()).toMatchObject({ key: KEY1, uncertain: true })
   })
 
-  it('放棄這次送單：清除識別，購物車恢復可修改', async () => {
+  it.each([
+    ['MERCHANT_NOT_ACCEPTING', '商家目前不接單', undefined],
+    ['PRICE_CHANGED', '商品名稱或價格已變動', [{ productId: 1, name: '雞腿飯', unitPrice: 120 }]],
+  ])('結果待確認時重試收到 409 %s：保留原識別與內容並繼續查詢，再按送出也不換新識別', async (code, message, details) => {
+    seedCart(cart())
+    const pending = pendingOf(cart())
+    seedPending(pending)
+    const api = await openCart(
+      new FakeApi('STUDENT').on('GET', /^\/orders\/by-submission\//, NOT_FOUND).on('POST', '/orders', () => json(409, { code, message, details })),
+    )
+    const queries = () => api.calls.filter((c) => c.path.startsWith('/orders/by-submission/'))
+    const before = queries().length
+    fireEvent.click(btn('用原內容重試，可能成立訂單'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toContain(`${message}。原本的送單結果還不確定`)
+    expect(screen.getByRole('alert').textContent).toContain('請先放棄這次送單')
+    expect(queries().length).toBe(before + 1)
+    // 識別、內容與購物車都不變；PRICE_CHANGED 也不能直接接受新價格
+    expect(storedPending()).toEqual(pending)
+    expect(storedCart()).toEqual(cart())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect((screen.getByLabelText('雞腿飯 數量') as HTMLInputElement).disabled).toBe(true)
+
+    fireEvent.click(btn('送出訂單'))
+    await tick()
+    expect(posts(api).map(keyOf)).toEqual([KEY1])
+    expect(new Set(queries().map((c) => c.path))).toEqual(new Set([`/orders/by-submission/${KEY1}`]))
+    expect(storedPending()).toEqual(pending)
+  })
+
+  it('放棄這次送單：清除識別，購物車恢復可修改；下次送出用新識別與新價格，舊識別不再重送或查詢', async () => {
     seedCart(cart())
     seedPending(pendingOf(cart()))
-    await openCart(new FakeApi('STUDENT').on('GET', /^\/orders\/by-submission\//, NOT_FOUND))
+    const priceChanged = () => json(409, { code: 'PRICE_CHANGED', message: '商品名稱或價格已變動', details: [{ productId: 1, name: '雞腿飯', unitPrice: 120 }] })
+    const api = await openCart(
+      new FakeApi('STUDENT').on('GET', /^\/orders\/by-submission\//, NOT_FOUND).sequence('POST', '/orders', [priceChanged, () => json(201, orderView())]),
+    )
     fireEvent.click(btn('放棄這次送單'))
     await tick()
     expect(storedPending()).toBeNull()
     expect(storedCart()).toEqual(cart())
-    expect((screen.getByLabelText('雞腿飯 數量') as HTMLInputElement).disabled).toBe(false)
+    const qty = screen.getByLabelText('雞腿飯 數量') as HTMLInputElement
+    expect(qty.disabled).toBe(false)
+    fireEvent.change(qty, { target: { value: '3' } })
+    expect(storedCart()!.lines[0].quantity).toBe(3)
+
+    const sinceGiveUp = api.calls.length
+    fireEvent.click(btn('送出訂單'))
+    await tick()
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: '價格已變動' })).getByRole('button', { name: '接受新價格並送出' }))
+    await tick()
+    const [first, second] = posts(api)
+    expect(posts(api)).toHaveLength(2)
+    expect(new Set([KEY1, keyOf(first), keyOf(second)]).size).toBe(3)
+    expect(second.body.lines[0]).toMatchObject({ productId: 1, quantity: 3, expectedUnitPrice: 120 })
+    expect(api.calls.slice(sinceGiveUp).filter((c) => c.path.includes(KEY1))).toEqual([])
+    expect(window.location.hash).toBe('#/student/orders/5')
   })
 })

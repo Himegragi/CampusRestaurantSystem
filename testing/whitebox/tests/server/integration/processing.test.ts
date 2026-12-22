@@ -97,6 +97,33 @@ describe('TC-016-01 依狀態表轉換，保存每次轉換時間', () => {
       uncollectedAt: null,
     })
   })
+
+  it.each([
+    ['學生取消', 'PENDING_ACCEPTANCE', 'student-cancel', 'cancelled_at', 'cancelledAt'],
+    ['商家拒單', 'PENDING_ACCEPTANCE', 'reject', 'cancelled_at', 'cancelledAt'],
+    ['商家取消', 'PREPARING', 'cancel', 'cancelled_at', 'cancelledAt'],
+    ['商家取消', 'READY_FOR_PICKUP', 'cancel', 'cancelled_at', 'cancelledAt'],
+    ['標記未取', 'READY_FOR_PICKUP', 'uncollected', 'uncollected_at', 'uncollectedAt'],
+  ])('%s（%s，%s）：在轉換當下寫入 %s，其他時間欄位不變', async (_label, status, action, column, field) => {
+    const w = await world(h)
+    const t = (m: number) => new Date(Date.UTC(2026, 11, 20, 5, m))
+    h.clock.freeze(t(0))
+    const o = await placeOrder(h, w, [line(w.products[0], 1)])
+    await driveTo(h, w, o.id, status)
+    const before = await orderRow(h, o.id)
+    expect(before[column]).toBeNull()
+    h.clock.freeze(t(7))
+    const r =
+      action === 'student-cancel'
+        ? await studentCancel(h, w.student.cookie, o.id)
+        : await merchantAct(h, w.merchant.cookie, o.id, action, bodyFor(action, status, before.pickup_code))
+    expect(r.status).toBe(200)
+    expect(r.body[field]).toBe(t(7).toISOString())
+    const after = await orderRow(h, o.id)
+    expect(after[column]?.getTime()).toBe(t(7).getTime())
+    for (const c of TIME_COLUMNS.filter((x) => x !== column)) expect(after[c], c).toEqual(before[c])
+    expect((await h.get(`/orders/${o.id}`, w.student.cookie)).body[field]).toBe(t(7).toISOString())
+  })
 })
 
 describe('TC-016-02 不在狀態表上的轉換一律拒絕', () => {
@@ -252,6 +279,7 @@ describe('TC-018-03 接單後取消、完成、未取都不加回', () => {
 describe('TC-019-01 取餐碼錯誤不能完成', () => {
   it('錯誤：422、狀態不變、訊息不含任一取餐碼；缺少：400；正確：已完成', async () => {
     const w = await world(h)
+    const from = h.logs.lines.length
     const o = await placeOrder(h, w, [line(w.products[0], 1)])
     await driveTo(h, w, o.id, 'READY_FOR_PICKUP')
     const code = (await orderRow(h, o.id)).pickup_code as string
@@ -266,7 +294,10 @@ describe('TC-019-01 取餐碼錯誤不能完成', () => {
     const done = await merchantAct(h, w.merchant.cookie, o.id, 'complete', { expectedStatus: 'READY_FOR_PICKUP', pickupCode: code })
     expect(done.status).toBe(200)
     expect((await orderRow(h, o.id)).status).toBe('COMPLETED')
-    expect(h.logs.text).not.toContain(code)
+    // 只看這張訂單期間的日誌，並排除碰巧相同的時間、編號與 UUID
+    expect(h.logs.submissions().some((e) => e.orderId === o.id)).toBe(true)
+    expect(h.logs.linesWith(code, from)).toEqual([])
+    expect(h.logs.linesWith(wrong, from)).toEqual([])
   })
 })
 
@@ -323,15 +354,18 @@ describe('TC-020-01 只有可取餐的訂單能標記未取', () => {
       await driveTo(h, w, o.id, status)
       expect((await merchantAct(h, w.merchant.cookie, o.id, 'uncollected', { expectedStatus: status })).status).toBe(409)
     }
+    const readyAt = new Date(Date.UTC(2026, 11, 20, 6, 0))
+    const uncollectedAt = new Date(Date.UTC(2026, 11, 20, 6, 30))
     const o = await placeOrder(h, w, [line(w.products[0], 1)])
+    h.clock.freeze(readyAt)
     await driveTo(h, w, o.id, 'READY_FOR_PICKUP')
+    h.clock.freeze(uncollectedAt)
     const r = await merchantAct(h, w.merchant.cookie, o.id, 'uncollected', { expectedStatus: 'READY_FOR_PICKUP' })
     expect(r.status).toBe(200)
     const row = await orderRow(h, o.id)
     expect(row.status).toBe('UNCOLLECTED')
-    expect(row.ready_at).not.toBeNull()
-    expect(row.uncollected_at).not.toBeNull()
-    expect(row.uncollected_at.getTime()).toBeGreaterThanOrEqual(row.ready_at.getTime())
+    expect(row.ready_at?.getTime(), '備妥時間不變').toBe(readyAt.getTime())
+    expect(row.uncollected_at?.getTime()).toBe(uncollectedAt.getTime())
   })
 })
 

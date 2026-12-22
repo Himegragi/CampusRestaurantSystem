@@ -92,6 +92,7 @@ describe('TC-N06-01 取消訂單顯示處理中，伺服器確認前不顯示成
     current = orderView({ status: 'CANCELLED' })
     pending.resolve(json(200, current))
     await tick()
+    expect(screen.getByText('訂單已取消')).toBeTruthy()
     expect(screen.getByTestId('order-status').textContent).toBe('已取消')
   })
 

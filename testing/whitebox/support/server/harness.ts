@@ -48,6 +48,21 @@ export class LogCapture implements LoggerService {
   get text(): string {
     return this.lines.join('\n')
   }
+  /**
+   * 第 from 行之後，含有 token（驗證碼、取餐碼）的日誌行。
+   * 先去掉 UUID、時間與數字編號欄位，避免和 4 位或 6 位數字的碼碰巧相同。
+   */
+  linesWith(token: string, from = 0): string[] {
+    const re = new RegExp(`(?<![0-9])${token}(?![0-9])`)
+    return this.lines.slice(from).filter((l) =>
+      re.test(
+        l
+          .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, '<uuid>')
+          .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?/g, '<time>')
+          .replace(/"(orderId|merchantId|studentId|status)":\d+/g, '"$1":<n>'),
+      ),
+    )
+  }
   /** 送單日誌（OrderSubmission）解析成物件 */
   submissions(): Array<Record<string, unknown>> {
     const out: Array<Record<string, unknown>> = []

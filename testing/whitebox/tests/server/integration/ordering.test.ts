@@ -171,12 +171,15 @@ describe('TC-013-01 價格或名稱改變時拒絕送單並回傳最新資料', 
     expect(await stocks(h, w.products)).toEqual([10, 10])
   })
 
-  it('改名也算：PRICE_CHANGED 附新名稱', async () => {
+  it('改名也算：409 PRICE_CHANGED 附新名稱，可用量不變、沒有訂單', async () => {
     const w = await world(h)
     const tea = w.products[1]
     await h.patch(`/merchant/products/${tea.id}`, { name: '冬瓜茶' }, w.merchant.cookie)
     const r = await submit(h, w.student.cookie, w.merchantId, [line(tea, 1)])
-    expect(r.body.details).toEqual([{ productId: tea.id, name: '冬瓜茶', unitPrice: 25 }])
+    expect(r.status).toBe(409)
+    expect(r.body).toEqual({ code: 'PRICE_CHANGED', message: '商品名稱或價格已變動', details: [{ productId: tea.id, name: '冬瓜茶', unitPrice: 25 }] })
+    expect(await stocks(h, w.products)).toEqual([10, 10])
+    expect(await orderCount(h, { merchantId: w.merchantId })).toBe(0)
   })
 
   it('同一商品兩筆預期單價 50、60，現價 60：整單 PRICE_CHANGED', async () => {
@@ -184,6 +187,7 @@ describe('TC-013-01 價格或名稱改變時拒絕送單並回傳最新資料', 
     const p = w.products[0]
     const r = await submit(h, w.student.cookie, w.merchantId, [{ ...line(p, 1), expectedUnitPrice: 50 }, line(p, 1)])
     expect(r.status).toBe(409)
+    expect(r.body.code).toBe('PRICE_CHANGED')
     expect(r.body.details).toEqual([{ productId: p.id, name: '套餐', unitPrice: 60 }])
     expect(await available(h, p.id)).toBe(10)
   })
@@ -220,6 +224,7 @@ describe('TC-014-01 任一項檢查不符，整單不成立且可用量不變', 
     })
     const before = await stocks(h, w.products)
     const r = await submit(h, w.student.cookie, w.merchantId, [line(w.p('A'), 2), line(w.p('B'), 5), line(w.p('C'), 1)])
+    expect(r.status).toBe(409)
     expect(r.body).toMatchObject({
       code: 'INSUFFICIENT_STOCK',
       details: [
@@ -237,6 +242,7 @@ describe('TC-014-01 任一項檢查不符，整單不成立且可用量不變', 
     await h.sql('UPDATE products SET unit_price = 99 WHERE id = $1', [tea.id])
     const before = await stocks(h, w.products)
     const r = await submit(h, w.student.cookie, w.merchantId, [line(rice, 1), line(tea, 1)])
+    expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ code: 'PRODUCT_UNAVAILABLE', details: [{ productId: rice.id }] })
     await expectNothingChanged(w, before)
   })
@@ -246,6 +252,7 @@ describe('TC-014-01 任一項檢查不符，整單不成立且可用量不變', 
     await h.sql('UPDATE products SET unit_price = 11 WHERE id = $1', [w.p('B').id])
     const before = await stocks(h, w.products)
     const r = await submit(h, w.student.cookie, w.merchantId, [line(w.p('A'), 5), line(w.p('B'), 1)])
+    expect(r.status).toBe(409)
     expect(r.body.code).toBe('PRICE_CHANGED')
     await expectNothingChanged(w, before)
   })
@@ -256,6 +263,7 @@ describe('TC-014-01 任一項檢查不符，整單不成立且可用量不變', 
     const before = await stocks(h, w.products)
     const otherBefore = await stocks(h, other.products)
     const r = await submit(h, w.student.cookie, w.merchantId, [line(w.products[0], 1), line(w.products[1], 1), line(other.products[0], 1)])
+    expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ code: 'PRODUCT_UNAVAILABLE', details: [{ productId: other.products[0].id }] })
     await expectNothingChanged(w, before)
     expect(await stocks(h, other.products)).toEqual(otherBefore)

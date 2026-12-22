@@ -54,6 +54,19 @@ describe('TC-011-01 加入其他商家的商品前要確認並清空', () => {
   })
 })
 
+describe('TC-011-01 購物車只存在本機', () => {
+  it('商家暫停接單時仍可加入購物車：存在 localStorage，沒有任何寫入請求', async () => {
+    const api = await openMenu(1, { accepting: false })
+    expect(screen.getByRole('alert').textContent).toBe('商家目前不接單')
+    expect(btn('加入購物車：雞腿飯').disabled).toBe(false)
+    fireEvent.click(btn('加入購物車：雞腿飯'))
+    await tick()
+    expect(screen.getByText('已加入購物車：雞腿飯')).toBeTruthy()
+    expect(storedCart()).toEqual({ merchantId: 1, merchantName: '一餐便當', lines: [{ productId: 11, name: '雞腿飯', unitPrice: 100, quantity: 1, note: '' }] })
+    expect(api.writes()).toEqual([])
+  })
+})
+
 describe('TC-011-02 數量與備註的邊界值（前端）', () => {
   it.each(['0', '21', '1.5', 'abc', '', '-1'])('菜單加入數量 "%s"：顯示訊息，購物車不變', async (qty) => {
     await openMenu(1)

@@ -347,21 +347,33 @@ describe('訂單看板', () => {
     expect(screen.getByText('訂單 #1 已更新')).toBeTruthy()
   })
 
-  it('TC-N06-01 拒單、完成對話框：送出後顯示處理中、確認鈕停用，斷線顯示結果未確認', async () => {
-    await board([order(1, 'PENDING_ACCEPTANCE'), order(2, 'READY_FOR_PICKUP')], netFail)
+  it.each([
+    ['拒單', 'PENDING_ACCEPTANCE', '確認拒單', '原因（1～100 字）', '忙'],
+    ['取消', 'PREPARING', '確認取消', '原因（1～100 字）', '缺料'],
+    ['完成', 'READY_FOR_PICKUP', '確認完成', '取餐碼（4 位數字，請向學生確認）', '1234'],
+  ])('TC-N06-01 %s（%s）對話框：回應前顯示處理中、確認鈕停用、沒有成功訊息；回應後才顯示已更新', async (action, status, confirm, field, value) => {
+    const pending = deferred()
+    await board([order(1, status)], () => pending.promise)
+    fireEvent.click(btn(row(1), action))
+    fireEvent.change(dialog().getByLabelText(field), { target: { value } })
+    fireEvent.click(btn(dialog(), confirm))
+    await tick()
+    expect(dialog().getByText(LOADING)).toBeTruthy()
+    expect(btn(dialog(), confirm).disabled).toBe(true)
+    expect(screen.queryByText('訂單 #1 已更新')).toBeNull()
+    pending.resolve(json(200, order(1, status)))
+    await tick()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('訂單 #1 已更新')).toBeTruthy()
+  })
+
+  it('TC-N06-01 對話框送出時斷線：顯示「連線中斷，結果未確認」並保留對話框', async () => {
+    await board([order(1, 'PENDING_ACCEPTANCE')], netFail)
     fireEvent.click(btn(row(1), '拒單'))
     fireEvent.change(dialog().getByLabelText('原因（1～100 字）'), { target: { value: '忙' } })
     fireEvent.click(btn(dialog(), '確認拒單'))
     await tick()
     expect(dialog().getByText(NETWORK)).toBeTruthy()
-    fireEvent.click(btn(dialog(), '返回'))
-    const pending = deferred()
-    new FakeApi('MERCHANT').on('GET', /^\/merchant\/orders\?/, [order(2, 'READY_FOR_PICKUP')]).on('POST', /.*/, () => pending.promise)
-    fireEvent.click(btn(row(2), '完成'))
-    fireEvent.change(dialog().getByLabelText('取餐碼（4 位數字，請向學生確認）'), { target: { value: '1234' } })
-    fireEvent.click(btn(dialog(), '確認完成'))
-    await tick()
-    expect(dialog().getByText(LOADING)).toBeTruthy()
-    expect(btn(dialog(), '確認完成').disabled).toBe(true)
+    expect(screen.queryByText('訂單 #1 已更新')).toBeNull()
   })
 })

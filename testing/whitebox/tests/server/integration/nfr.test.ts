@@ -70,6 +70,7 @@ describe('TC-N01-02 錯誤訊息與日誌不含驗證碼、取餐碼、Session �
 
   it('學生登入、送單、商家接單、備妥、輸錯與輸對取餐碼完成：日誌不含驗證碼、Session 編號、取餐碼、信箱', async () => {
     const w = await world(h)
+    const from = h.logs.lines.length
     const address = email('logcheck')
     const code = await requestCode(h, address)
     const login = await h.post('/auth/login', { email: address, code })
@@ -89,7 +90,8 @@ describe('TC-N01-02 錯誤訊息與日誌不含驗證碼、取餐碼、Session �
     await merchantAct(h, w.merchant.cookie, created.body.id, 'complete', { expectedStatus: 'READY_FOR_PICKUP', pickupCode: pickup })
 
     const logs = h.logs.text
-    for (const secret of [code, sid, w.student.sid, w.merchant.sid, address, `"${pickup}"`]) expect(logs).not.toContain(secret)
+    for (const secret of [sid, w.student.sid, w.merchant.sid, address]) expect(logs).not.toContain(secret)
+    for (const secret of [code, pickup, wrong]) expect(h.logs.linesWith(secret, from)).toEqual([])
     // 成功的送單日誌：201 與 200 各一行，附訂單編號，只有規定的欄位
     const entries = h.logs.submissions().filter((e) => e.submissionKey === key)
     expect(entries.map((e) => [e.status, e.orderId, e.code])).toEqual([

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { seedAdmin } from '@server/identity/seed-admin'
 import { Harness } from '../../../support/server/harness'
-import { account, email, insertMerchant, insertProduct, line, uid, world, type Who } from '../../../support/server/seed'
+import { account, email, insertMerchant, insertProduct, line, requestCode, sidOf, uid, world, type Who } from '../../../support/server/seed'
 
 // I：權限（FR-002、需求 §3）。端點清單取自各 controller 的 @Controller／@Roles 標註。
 
@@ -185,6 +185,17 @@ describe('TC-002-05 帳號建立規則：一個商家一個帳號', () => {
     expect(dup.status).toBe(409)
     expect(dup.body.code).toBe('EMAIL_TAKEN')
     expect(await h.sql('SELECT count(*)::int AS c FROM accounts')).toEqual(before)
+  })
+
+  it('201 建立管理員帳號：信箱存成小寫、沒有所屬商家；用該信箱登入得到 ADMIN，可以使用管理端', async () => {
+    const address = email('newadmin')
+    const created = await h.post('/admin/accounts', { email: address.toUpperCase(), role: 'ADMIN' }, who.ADMIN.cookie)
+    expect(created.status).toBe(201)
+    expect(await h.sql('SELECT role, merchant_id FROM accounts WHERE email = $1', [address])).toEqual([{ role: 'ADMIN', merchant_id: null }])
+    const login = await h.post('/auth/login', { email: address, code: await requestCode(h, address) })
+    expect(login.status).toBe(200)
+    expect(login.body).toEqual({ role: 'ADMIN' })
+    expect((await h.get('/admin/accounts', `sid=${sidOf(login.setCookie)}`)).status).toBe(200)
   })
 
   it.each([
