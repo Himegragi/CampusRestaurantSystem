@@ -205,13 +205,20 @@ export async function expectLoadingThenResult(
   let release!: () => void
   const gate = new Promise<void>((resolve) => { release = resolve })
   let held = false
-  const handler = async (route: Route) => {
+  // 移除攔截前要等處理中的請求都放行，否則 Playwright 會先接手，continue() 就會失敗
+  const inFlight = new Set<Promise<void>>()
+  const forward = async (route: Route) => {
     const req = route.request()
     if (match(new URL(req.url()), req.method())) {
       held = true
       await gate
     }
     await route.continue()
+  }
+  const handler = (route: Route): Promise<void> => {
+    const p = forward(route).finally(() => inFlight.delete(p))
+    inFlight.add(p)
+    return p
   }
   await page.route('**/*', handler)
   try {
@@ -222,6 +229,7 @@ export async function expectLoadingThenResult(
     else expect(await result.isVisible(), '回應前不得顯示成功結果').toBe(false)
   } finally {
     release()
+    await Promise.allSettled([...inFlight])
     await page.unroute('**/*', handler)
   }
   if (result instanceof RegExp) await expect(page).toHaveURL(result)
