@@ -1,6 +1,6 @@
 # 校園點餐系統後端（server）
 
-NestJS 11 + TypeScript，需要 Node.js 24 以上。
+NestJS 11 + TypeScript，需要 Node.js 24.11.0 以上。
 
 ## 安裝
 
@@ -13,6 +13,7 @@ npm ci
 - `npm run typecheck`：型別檢查
 - `npm run build`：編譯到 `dist/`
 - `npm test`：執行 Vitest（`src/**/*.test.ts` 與 `test/**/*.test.ts`）
+- `npm run mutation`：以 Stryker 對核心模組（`order.service.ts`、`order-state-machine.ts`、`stock-reservation.ts`）做 mutation testing，報告在 `reports/mutation/mutation.html`。不能同時設定 `TEST_DATABASE_URL`，否則會直接報錯
 - `npm start`：啟動已編譯的伺服器（預設埠 3000，可用 `PORT` 環境變數調整）
 - `npm run migrate`：執行資料庫 migration（需先 build）
 - `npm run seed:admin`：以 `FIRST_ADMIN_EMAIL` 建立第一位管理員（需先 build 並完成 migration；已存在則不動作，該信箱屬於非管理員帳號時失敗）
