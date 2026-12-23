@@ -215,6 +215,22 @@ describe('StockReservation（真實資料庫）', () => {
         products: [{ productId: p, name: '新名稱', unitPrice: 60 }],
       })
     })
+
+    it('兩項商品同時變動：兩項都回傳並依編號排序，庫存不變', async () => {
+      const a = await addProduct(m1, { price: 70 })
+      const b = await addProduct(m1, { name: '新名稱' })
+      const r = await reserve({ merchantId: m1, lines: [line(b), line(a)] })
+      expect(r).toEqual({
+        ok: false,
+        code: 'PRICE_CHANGED',
+        products: [
+          { productId: a, name: '雞腿飯', unitPrice: 70 },
+          { productId: b, name: '新名稱', unitPrice: 60 },
+        ],
+      })
+      expect(await stock(a)).toBe(10)
+      expect(await stock(b)).toBe(10)
+    })
   })
 
   describe('FR-009 可用量', () => {

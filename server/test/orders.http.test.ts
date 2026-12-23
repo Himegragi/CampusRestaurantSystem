@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AppModule } from '../src/app.module'
 import { SessionStore } from '../src/identity/session.store'
 import { OrderRepository } from '../src/orders/order.repository'
+import { OrderService } from '../src/orders/order.service'
 import { PickupCodeGenerator } from '../src/orders/pickup-code.generator'
 import { SubmissionLog } from '../src/orders/submission-log'
 import { Db } from '../src/shared/db'
@@ -215,6 +216,27 @@ describe('Orders 送單與學生查詢（階段 4a）', () => {
       const l: any = line(chicken)
       delete l.note
       expect((await post(order([l]))).body.items[0].note).toBe('')
+    })
+  })
+
+  // HTTP 一律回 500，看不出原因是否被換掉，所以直接呼叫 OrderService
+  describe('只有送單識別衝突才轉查原訂單，其他錯誤原樣拋出', () => {
+    const KEY_CONSTRAINT = 'orders_student_submission_key'
+    const errors: [string, unknown][] = [
+      ['其他唯一限制衝突', Object.assign(new Error('dup'), { code: '23505', constraint: 'other_key' })],
+      ['同一限制但不是唯一衝突', Object.assign(new Error('other'), { code: '23514', constraint: KEY_CONSTRAINT })],
+      ['一般錯誤', new Error('boom')],
+      ['拋出 null', null],
+    ]
+    it.each(errors)('%s', async (_name, err) => {
+      const { rows } = await db.query("SELECT id FROM accounts WHERE role = 'STUDENT'")
+      vi.spyOn(repo, 'insert').mockRejectedValueOnce(err)
+      const submit = app
+        .get(OrderService)
+        .submitOrder({ role: 'STUDENT', accountId: Number(rows[0].id) }, randomUUID(), { merchantId, lines: [line(chicken)] })
+      await expect(submit).rejects.toBe(err)
+      expect(await stock(chicken)).toBe(10)
+      expect(await orderCount()).toBe(0)
     })
   })
 
