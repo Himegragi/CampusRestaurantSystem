@@ -265,6 +265,15 @@ describe('Orders 狀態操作與商家端點（階段 4b）', () => {
     })
   })
 
+  it('學生取消的回應是學生版訂單（含取餐碼），與重新查詢的內容相同', async () => {
+    const id = await place()
+    const res = await cancelAsStudent(id, { expectedStatus: PENDING })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ id, status: 'CANCELLED', pickupCode: '4827' })
+    const mine = await json(request(server).get(`/orders/${id}`), student)
+    expect(res.body).toEqual(mine.body)
+  })
+
   describe('FR-018 可用量處理', () => {
     let otherProduct: number
     let otherStock: () => Promise<number>
@@ -343,7 +352,7 @@ describe('Orders 狀態操作與商家端點（階段 4b）', () => {
       await toReady(id)
       const res = await act(id, 'complete', { expectedStatus: READY, pickupCode: '0000' })
       expect(res.status).toBe(422)
-      expect(res.body.code).toBe('PICKUP_CODE_MISMATCH')
+      expect(res.body).toEqual({ code: 'PICKUP_CODE_MISMATCH', message: '取餐碼不正確' })
       expect(JSON.stringify(res.body)).not.toMatch(/4827|0000/)
       expect((await row(id)).status).toBe(READY)
       expect((await row(id)).completed_at).toBeNull()
@@ -437,8 +446,12 @@ describe('Orders 狀態操作與商家端點（階段 4b）', () => {
         merchantId: await insertMerchant(db, '別家'),
       })
       const student2 = await createSessionCookie(db, sessions, { email: 's2@example.com', role: 'STUDENT' })
-      expect((await act(id, 'accept', { expectedStatus: PENDING }, merchant2)).status).toBe(404)
-      expect((await cancelAsStudent(id, { expectedStatus: PENDING }, student2)).status).toBe(404)
+      const byMerchant2 = await act(id, 'accept', { expectedStatus: PENDING }, merchant2)
+      expect(byMerchant2.status).toBe(404)
+      expect(byMerchant2.body.message).toBe('找不到訂單')
+      const byStudent2 = await cancelAsStudent(id, { expectedStatus: PENDING }, student2)
+      expect(byStudent2.status).toBe(404)
+      expect(byStudent2.body.message).toBe('找不到訂單')
       expect((await act(999999, 'accept', { expectedStatus: PENDING })).status).toBe(404)
       expect((await row(id)).status).toBe(PENDING)
       expect(await stock(chicken)).toBe(8)
